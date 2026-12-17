@@ -1,0 +1,53 @@
+{
+  "name": "cm-database-tool",
+  "version": "3.0.17",
+  "description": "Championship Manager 01/02 database tool: edit players, staff, clubs, nations, competitions and loans; export / import (CSV, XLSX); check, compare and repair the database",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test dist-test/*.test.js",
+    "start": "npm run build && electron .",
+    "dist": "node scripts/build.mjs app && electron-builder --win portable",
+    "dist32": "node scripts/build.mjs app && electron-builder --win portable --ia32"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "unzipper": "^0.10.14"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@types/node": "^26.6.12",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.28.2",
+    "resedit": "^2.0.3",
+    "typescript": "^7.0.2"
+  },
+  "keywords": [],
+  "author": "Executor21",
+  "productName": "CM Database Tool",
+  "build": {
+    "appId": "net.executor21.cmdatabasetool",
+    "productName": "CM Database Tool",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/app.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "CM Database Tool ${version} ${arch}.exe"
+    },
+    "afterPack": "scripts/afterPack.js"
+  }
+}
