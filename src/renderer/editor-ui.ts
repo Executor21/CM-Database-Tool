@@ -65,7 +65,7 @@ const $ = (id: string) => document.getElementById(id)!;
 
 // ---------------------------------------------------------------- language / theme
 type Lang = "el" | "en";
-let lang: Lang = (localStorage.getItem("cm.lang") as Lang) || (navigator.language.startsWith("el") ? "el" : "en");
+let lang: Lang = (localStorage.getItem("cm.lang") as Lang) || "en";
 const T = (el: string, en: string) => (lang === "el" ? el : en);
 const num = (n: number) => n.toLocaleString(lang === "el" ? "el" : "en");
 function setLang(l: Lang) { lang = l; localStorage.setItem("cm.lang", l); document.documentElement.lang = l; render(); syncMenu(); }
@@ -269,10 +269,10 @@ type NavItem = [typeof state.tab, string, string];
 const NAV = (): [string, NavItem[]][] => [
   ["", [["db", T("Βάση δεδομένων", "Database"), "db"]]],
   [T("Επεξεργασία", "Edit"), [["players", T("Παίκτες", "Players"), "player"], ["nonplayers", T("Staff", "Staff"), "staff"], ["clubs", T("Σύλλογοι", "Clubs"), "club"],
-    ["world", T("Έθνη & Διοργανώσεις", "Nations & Competitions"), "globe"], ["more", T("Γήπεδα, βραβεία, διαιτητές", "Stadiums, awards, officials"), "more"], ["loans", T("Δανεισμοί & μεταγραφές", "Loans & transfers"), "swap"]]],
-  ["Excel", [["export", T("Εξαγωγή", "Export"), "export"], ["import", T("Εισαγωγή", "Import"), "import"], ["templates", T("Πρότυπα XLSX", "XLSX templates"), "template"]]],
-  [T("Συντήρηση", "Maintenance"), [["check", T("Έλεγχος βάσης", "Check database"), "check"], ["dups", T("Διπλά & παρόμοια", "Duplicates & similar"), "copy"], ["compare", T("Σύγκριση βάσεων", "Compare databases"), "compare"],
-    ["backups", T("Αντίγραφα & ιστορικό", "Backups & log"), "backup"], ["blank", T("Κενή βάση", "Blank database"), "blank"]]],
+    ["world", T("Έθνη & Διοργανώσεις", "Nations & Competitions"), "globe"], ["more", T("Γήπεδα, βραβεία, διαιτητές", "Stadiums, Awards, Officials"), "more"], ["loans", T("Δανεισμοί & μεταγραφές", "Loans & Transfers"), "swap"]]],
+  ["Excel", [["export", T("Εξαγωγή", "Export"), "export"], ["import", T("Εισαγωγή", "Import"), "import"], ["templates", T("Πρότυπα XLSX", "XLSX Templates"), "template"]]],
+  [T("Συντήρηση", "Maintenance"), [["check", T("Έλεγχος βάσης", "Check Database"), "check"], ["dups", T("Διπλά & παρόμοια", "Duplicates & Similar"), "copy"], ["compare", T("Σύγκριση βάσεων", "Compare Databases"), "compare"],
+    ["backups", T("Αντίγραφα & ιστορικό", "Backups & Log"), "backup"], ["blank", T("Κενή βάση", "Blank Database"), "blank"]]],
   ["", [["help", T("Οδηγίες", "Guide"), "help"], ["about", T("Σχετικά", "About"), "info"]]],
 ];
 function go(tab: typeof state.tab) {
@@ -1087,10 +1087,13 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "3.0.20")), h("div", { class: "d" }, "© 2026 Executor21"))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "3.1")))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
-    h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database."))));
+    h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database.")),
+    h("p", {}, T("Ελεύθερο λογισμικό ανοιχτού κώδικα (άδεια MIT): ο καθένας μπορεί να πάρει τον κώδικα. ", "Free and open source software (MIT license): everyone can take the code. "),
+      h("a", { href: "#", class: "link", onclick: (ev: Event) => { ev.preventDefault(); void cm.url("https://github.com/Executor21/CM-Database-Tool"); } }, "github.com/Executor21/CM-Database-Tool")),
+    h("p", { class: "d" }, "© 2026 Executor21")));
 }
 
 async function pickDb() { const d = await cm.pickFolder(T("Φάκελος Data", "Data folder"), state.dir || localStorage.getItem("cm.dir") || undefined); if (d) await openDb(d); }

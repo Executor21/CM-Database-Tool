@@ -21,4 +21,5 @@ if (what === "all" || what === "app") {
   fs.copyFileSync("src/renderer/index.html", "dist/renderer/index.html");
   fs.copyFileSync("src/renderer/style.css", "dist/renderer/style.css");
   fs.copyFileSync("src/renderer/icon.png", "dist/renderer/icon.png");
+  fs.copyFileSync("src/renderer/titlecase.js", "dist/renderer/titlecase.js");
 }

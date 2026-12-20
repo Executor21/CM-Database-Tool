@@ -2,6 +2,11 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 3.1
+- **English is the default language** (Greek stays one click away: View > Ελληνικά, or the Language buttons).
+- **One look for all the tools.** The same About window everywhere (name, version, short description, free and open source note with a link to the repository, and `© 2026 Executor21` last). Every label, button and heading starts each word with a capital letter, menus included.
+- The sidebar brand reads "CM Database Tool". Rounded version number (3.1).
+
 ## 3.0.20
 - **Check: euro.cfg.** A warning when the database folder has no `euro.cfg` (the set-up of the European competitions; every database ships its own, and a missing or wrong one can stop a new game at "Initialising game data", seen on the 1984/85 database). Not shown for Bosman Edition games. 118 tests.
 

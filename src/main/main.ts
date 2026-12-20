@@ -24,40 +24,40 @@ function askUi(o: AskOpts): Promise<number> {
 
 // ---------------------------------------------------------------- menu bar
 // Built here, in the language and theme the page reports (menu:state); every item sends an action to the page.
-let menuLang: "el" | "en" = "el", menuTheme: "dark" | "light" = "dark";
+let menuLang: "el" | "en" = "en", menuTheme: "dark" | "light" = "dark";
 const send = (action: string) => { if (win && !win.isDestroyed()) win.webContents.send("menu", action); };
 function buildMenu(): void {
   const L = (el: string, en: string) => menuLang === "el" ? el : en;
   const go = (tab: string, el: string, en: string, accelerator?: string): Electron.MenuItemConstructorOptions => ({ label: L(el, en), accelerator, click: () => send("tab:" + tab) });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: L("&Αρχείο", "&File"), submenu: [
-      { label: L("Άνοιγμα βάσης (φάκελος Data)…", "&Open database (Data folder)…"), accelerator: "CmdOrCtrl+O", click: () => send("open") },
-      { label: L("Επαναφόρτωση βάσης", "&Reload database"), accelerator: "F5", click: () => send("reload") },
-      { label: L("Άνοιγμα φακέλου βάσης στην Εξερεύνηση", "Show database &folder"), click: () => send("openFolder") },
+      { label: L("Άνοιγμα βάσης (φάκελος Data)…", "&Open Database (Data Folder)…"), accelerator: "CmdOrCtrl+O", click: () => send("open") },
+      { label: L("Επαναφόρτωση βάσης", "&Reload Database"), accelerator: "F5", click: () => send("reload") },
+      { label: L("Άνοιγμα φακέλου βάσης στην Εξερεύνηση", "Show Database &Folder"), click: () => send("openFolder") },
       { type: "separator" },
-      { label: L("Αποθήκευση αλλαγών", "&Save changes"), accelerator: "CmdOrCtrl+S", click: () => send("save") },
-      { label: L("Αναίρεση τελευταίας αλλαγής…", "&Undo last change…"), click: () => send("undo") },
+      { label: L("Αποθήκευση αλλαγών", "&Save Changes"), accelerator: "CmdOrCtrl+S", click: () => send("save") },
+      { label: L("Αναίρεση τελευταίας αλλαγής…", "&Undo Last Change…"), click: () => send("undo") },
       { type: "separator" },
       { label: L("Έξοδος", "E&xit"), click: () => { if (win && !win.isDestroyed()) win.close(); } },
     ] },
     { label: L("&Επεξεργασία", "&Edit"), submenu: [
       go("players", "Παίκτες", "&Players", "CmdOrCtrl+1"), go("nonplayers", "Staff", "&Staff", "CmdOrCtrl+2"), go("clubs", "Σύλλογοι", "&Clubs", "CmdOrCtrl+3"),
-      go("world", "Έθνη & Διοργανώσεις", "&Nations & Competitions", "CmdOrCtrl+4"), go("more", "Γήπεδα, πόλεις, βραβεία, διαιτητές", "Stadiums, cities, awards, &officials", "CmdOrCtrl+5"),
-      go("loans", "Δανεισμοί & μεταγραφές", "&Loans & transfers", "CmdOrCtrl+6"),
+      go("world", "Έθνη & Διοργανώσεις", "&Nations & Competitions", "CmdOrCtrl+4"), go("more", "Γήπεδα, πόλεις, βραβεία, διαιτητές", "Stadiums, Cities, Awards, &Officials", "CmdOrCtrl+5"),
+      go("loans", "Δανεισμοί & μεταγραφές", "&Loans & Transfers", "CmdOrCtrl+6"),
     ] },
-    { label: "E&xcel", submenu: [go("export", "Εξαγωγή", "&Export"), go("import", "Εισαγωγή", "&Import"), go("templates", "Πρότυπα XLSX", "XLSX &templates")] },
+    { label: "E&xcel", submenu: [go("export", "Εξαγωγή", "&Export"), go("import", "Εισαγωγή", "&Import"), go("templates", "Πρότυπα XLSX", "XLSX &Templates")] },
     { label: L("&Συντήρηση", "&Maintenance"), submenu: [
-      go("check", "Έλεγχος βάσης", "&Check database"), go("dups", "Διπλά & παρόμοια", "&Duplicates & similar"), go("compare", "Σύγκριση βάσεων", "C&ompare databases"),
-      go("backups", "Αντίγραφα & ιστορικό", "&Backups & log"), go("blank", "Κενή βάση", "B&lank database"),
+      go("check", "Έλεγχος βάσης", "&Check Database"), go("dups", "Διπλά & παρόμοια", "&Duplicates & Similar"), go("compare", "Σύγκριση βάσεων", "C&ompare Databases"),
+      go("backups", "Αντίγραφα & ιστορικό", "&Backups & Log"), go("blank", "Κενή βάση", "B&lank Database"),
     ] },
     { label: L("&Προβολή", "&View"), submenu: [
-      { label: L("Σκούρο θέμα", "&Dark theme"), type: "radio", checked: menuTheme === "dark", click: () => send("theme:dark") },
-      { label: L("Ανοιχτό θέμα", "&Light theme"), type: "radio", checked: menuTheme === "light", click: () => send("theme:light") },
+      { label: L("Σκούρο θέμα", "&Dark Theme"), type: "radio", checked: menuTheme === "dark", click: () => send("theme:dark") },
+      { label: L("Ανοιχτό θέμα", "&Light Theme"), type: "radio", checked: menuTheme === "light", click: () => send("theme:light") },
       { type: "separator" },
       { label: "Ελληνικά", type: "radio", checked: menuLang === "el", click: () => send("lang:el") },
       { label: "English", type: "radio", checked: menuLang === "en", click: () => send("lang:en") },
       { type: "separator" },
-      { role: "zoomIn", label: L("Μεγέθυνση", "Zoom &in") }, { role: "zoomOut", label: L("Σμίκρυνση", "Zoom &out") }, { role: "resetZoom", label: L("Κανονικό μέγεθος", "&Actual size") },
+      { role: "zoomIn", label: L("Μεγέθυνση", "Zoom &In") }, { role: "zoomOut", label: L("Σμίκρυνση", "Zoom &Out") }, { role: "resetZoom", label: L("Κανονικό μέγεθος", "&Actual Size") },
     ] },
     { label: L("&Βοήθεια", "&Help"), submenu: [go("help", "Οδηγίες", "&Guide", "F1"), { type: "separator" }, go("about", "Σχετικά με το CM Database Tool", "&About CM Database Tool")] },
   ]));
@@ -208,14 +208,15 @@ app.whenReady().then(() => {
   ipcMain.handle("core:call", (_e, fn: string, args: unknown[]) => runCore(fn, args));
   ipcMain.handle("shell:show", (_e, p: string) => { shell.showItemInFolder(p); });
   // opens a folder; falls back to the nearest existing parent (Windows cannot open paths ending with a dot or a space)
+  ipcMain.handle("shell:url", async (_e, u: string) => { if (/^https:\/\/github\.com\/Executor21\//.test(String(u))) await shell.openExternal(String(u)); });
   ipcMain.handle("shell:open", async (_e, p: string) => {
     let q = path.normalize(String(p)).replace(/[. ]+$/, "");
     while (q && !fs.existsSync(q) && path.dirname(q) !== q) q = path.dirname(q);
     return q ? await shell.openPath(q) : "not found";
   });
-  ipcMain.handle("app:version", () => app.getVersion());
+  ipcMain.handle("app:version", () => app.getVersion().replace(/\.0$/, ""));
   ipcMain.on("menu:state", (_e, st: { lang?: string; theme?: string }) => {
-    const l = st?.lang === "en" ? "en" : "el", t = st?.theme === "light" ? "light" : "dark";
+    const l = st?.lang === "el" ? "el" : "en", t = st?.theme === "light" ? "light" : "dark";
     if (l !== menuLang || t !== menuTheme) { menuLang = l; menuTheme = t; buildMenu(); }
   });
   createWindow();

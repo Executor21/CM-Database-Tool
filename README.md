@@ -1,4 +1,4 @@
-# CM Database Tool 3.0.20
+# CM Database Tool 3.1
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 

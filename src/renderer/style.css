@@ -291,3 +291,5 @@ nav .navgap{height:8px}
 .main-ask .askbox { max-width: 560px; }
 .main-ask .row:last-child { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .main-ask .row:last-child .grow { display: none; }
+
+.about a.link { color: var(--accent); text-decoration: none; } .about a.link:hover { text-decoration: underline; }
