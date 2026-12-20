@@ -1,4 +1,4 @@
-# CM Database Tool 3.0.17
+# CM Database Tool 3.0.18
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 
@@ -8,6 +8,12 @@ A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScri
 - Every write: checks first, a backup of the files it changes, atomic replace, verification from disk, and an entry in the change log; "Undo last change" goes back step by step.
 
 Build: `npm ci`, `npm test`, `npm start`. Windows portable exe (one file, no install): `npm run dist` -> `release/CM Database Tool <version> x64.exe`, `npm run dist32` -> `... ia32.exe` (electron-builder; builds on Linux too; scripts/afterPack.js puts the icon and version into the exe with resedit).
+
+## 3.0.18
+- Databases whose preferences table (in staff.dat) has more or fewer rows than there are people now open. "CM 70-71 v3" (10,653 preference rows for 10,555 people) was refused as damaged; every person links to his own row, so the count does not have to match.
+- Check reads the game exe that comes with a database (a game exe in the database folder or the folder above it, such as cm77.exe of CM 77-78 or the cm0102.exe of a Saturn patch). At each place where the original cm0102.exe 3.9.68 points at a name it looks for at its start, the tool reads the name that this exe points at now. A name the exe no longer looks for, or a name it looks for under another name that the database has, is no longer a "stop". The retro databases CM 65-66, 70-71, 77-78 and 84-85 went from 400-460 such stops to none. Such names show as info ("Names of the original cm0102.exe that this database's own exe does not look for"). Divisions below the original's fixed club counts are only a warning with such an exe, as it can have other league sizes. A missing name that the original exe also looks for stays a stop. With the original exe or Bosman Edition (whose game folder holds the original exe) nothing changes.
+- The 1,263 names that Check looks for are the same as the "load" names of CM 01/02 Bosman Edition 0.8.10 (schema.json needed_names): checked one by one.
+- Tested on 70 databases (SI 3.9.60-3.9.68, Bosman season databases 2002-2026, Data Updates 2004-2026, Saturn patches v1-v9, retro databases 1965-2001): all open.
 
 ## 3.0.17
 - Officials: the attribute bytes now carry the names the game's code gives them (CM 01/02 Bosman Edition 0.8.9, schema.json official_names_1). Byte 40 is Refereeing (how rarely he misses a foul) and byte 41 Running line (how rarely he misses an offside); up to 3.0.16 the tool called them "Important matches" and "Pressure", and called byte 42 "Refereeing", so a change to Refereeing did not reach the value the game uses. Bytes 38, 39 and 42 hold 0-20 values too but no known code gives them a meaning: they show as "Unknown (byte 38/39/42)". Discipline is shown as "Discipline (Harshness)", as on the Official Stats screen.

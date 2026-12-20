@@ -129,7 +129,7 @@ export class Database {
     if (pf && base.offset === 0) {
       lay = "v2";
       ok = np.offset === n * 110 && pl.offset === np.offset + np.count * S.NP_SIZE &&
-        pf.offset === pl.offset + pl.count * S.PL_SIZE && pf.count === n && size >= pf.offset + pf.count * S.PREF_SIZE;
+        pf.offset === pl.offset + pl.count * S.PL_SIZE && pf.count >= 0 && size >= pf.offset + pf.count * S.PREF_SIZE; // the preferences table can have more or fewer rows than staff (CM 70-71 v3: 10653 for 10555 people); each person links to his row
       end = pf.offset + pf.count * S.PREF_SIZE;
     } else {
       lay = "v1";

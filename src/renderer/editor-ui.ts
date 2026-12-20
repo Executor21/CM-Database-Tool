@@ -1087,7 +1087,7 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "3.0.17")), h("div", { class: "d" }, "© 2026 Executor21"))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "3.0.18")), h("div", { class: "d" }, "© 2026 Executor21"))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
     h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database."))));
@@ -1352,6 +1352,7 @@ const CHECK_T: Record<string, [string, string]> = {
   no_place: ["Άτομα χωρίς θέση στον σύλλογό τους", "People without a place at their club"],
   game_keys: ["Ονόματα που ψάχνει το παιχνίδι και δεν βρίσκει", "Names the game looks for but cannot find"],
   game_keys_new: ["Ονόματα του αρχικού cm0102.exe που αυτή η βάση άλλαξε", "Names of the original cm0102.exe that this database renamed"],
+  game_keys_exe: ["Ονόματα του αρχικού cm0102.exe που δεν ψάχνει το exe αυτής της βάσης", "Names of the original cm0102.exe that this database's own exe does not look for"],
   no_place_nat: ["Εθνικές ομάδες με περισσότερο staff απ' όσες θέσεις", "National teams with more staff than places"],
   squad_twice: ["Παίκτες δύο φορές στο ρόστερ του ίδιου συλλόγου", "Players twice in one club's squad"],
   club_no_nation: ["Άτομα σε συλλόγους χωρίς έθνος", "People at clubs without a nation"],
@@ -1359,6 +1360,7 @@ const CHECK_T: Record<string, [string, string]> = {
   setup_stop: ["Δανεισμοί που σταματούν το παιχνίδι", "Loans that stop the game"],
   setup_warn: ["Δανεισμοί / μεταγραφές που το παιχνίδι αγνοεί ή δίνει σε άλλον", "Loans / transfers the game skips or gives to someone else"],
   division_size: ["Κατηγορίες με λιγότερες ομάδες απ' όσες θέλει το παιχνίδι", "Divisions with fewer clubs than the game needs"],
+  division_size_exe: ["Κατηγορίες με λιγότερες ομάδες απ' όσες θέλει το αρχικό exe", "Divisions with fewer clubs than the original exe needs"],
   name_index: ["Ονόματα που δεν διαβάζει το παιχνίδι", "Names the game does not read"],
   derived: ["Λίστες συλλόγων και μετρητές που δεν ταιριάζουν", "Club lists and counters that do not match"],
   orphans: ["Στοιχεία παίκτη / staff χωρίς άτομο", "Player / staff data that belongs to nobody"],
@@ -1377,6 +1379,8 @@ const INFO_T: Record<string, string> = {
   setup_stop: "Γραμμές LOAN του player_setup.cfg που το παιχνίδι υπογράφει στην αρχή νέου παιχνιδιού: δανεισμός στον δικό του σύλλογο (μπαίνει δύο φορές στο ρόστερ: match_man.cpp 1225 όταν ο σύλλογος βγάζει ενδεκάδα), σε σύλλογο χωρίς έθνος, ή δανεισμός κάποιου που δεν είναι παίκτης (μένει με συμβόλαιο χωρίς σύλλογο: Database.cpp 17353 αργότερα). Τα βρήκε το CM 01/02 Bosman Edition (σφάλματα F117, F118), που από την 0.8.x προσπερνά μόνο του τέτοιες γραμμές· το αρχικό cm0102.exe και τα patched δεν το κάνουν. Γραμμές που το παιχνίδι προσπερνά έτσι κι αλλιώς είναι μόνο προειδοποιήσεις.",
   setup_warn: "Διόρθωσέ τες στο «Δανεισμοί & μεταγραφές».",
   game_keys: "Σε κάθε εκκίνηση το παιχνίδι ψάχνει ορισμένα έθνη, διοργανώσεις, συλλόγους, βραβεία και χρώματα με το πλήρες όνομά τους. Αν κάποιο λείπει, σταματά με «Unable to find the ... index». Δώσε στην εγγραφή πίσω το παλιό της όνομα (δες το ιστορικό αλλαγών ή ένα αντίγραφο).",
+  game_keys_exe: "Η βάση έρχεται με δικό της exe (στον φάκελό της ή στον από πάνω). Αυτό το exe δεν έχει πια αυτά τα ονόματα, άρα δεν τα ψάχνει και η βάση δεν τα χρειάζεται. Θα έλειπαν μόνο με το αρχικό cm0102.exe 3.9.68 ή με το Bosman Edition.",
+  division_size_exe: "Το αρχικό cm0102.exe θέλει σταθερό αριθμό ομάδων σε κάποιες λίγκες. Η βάση έρχεται με δικό της exe, που μπορεί να έχει άλλα μεγέθη, γι' αυτό είναι μόνο προειδοποίηση. Αν το νέο παιχνίδι σταματήσει με σφάλμα, βάλε ομάδες στην κατηγορία.",
   game_keys_new: "Η βάση έχει τα νέα ονόματα του CM0102Patcher («Update names»), π.χ. Netherlands αντί για Holland. Παίξ' την με cm0102.exe περασμένο από το CM0102Patcher με «Update names»: αυτό ψάχνει τα νέα ονόματα, οπότε εδώ δεν υπάρχει πρόβλημα. Το αρχικό cm0102.exe 3.9.68 και το Bosman Edition ψάχνουν τα παλιά και βγάζουν «Unable to find the ... index» για το καθένα.",
   division_size: "Κάποιες λίγκες είναι φτιαγμένες για σταθερό αριθμό ομάδων (Premier 20, Ελλάδα Α' 14…). Με λιγότερες, το νέο παιχνίδι σταματά με σφάλμα. Βάλε ομάδες στην κατηγορία (π.χ. με «Ανταλλαγή κατηγορίας»).",
   no_place: "Οι θέσεις του συλλόγου για αυτή τη δουλειά είναι γεμάτες (5 coaches, 7 scouts, 3 physios, 1 manager...). Το παιχνίδι μπορεί να σταματήσει με σφάλμα. Ελευθέρωσε θέση ή άλλαξε τη δουλειά / τον σύλλογο.",

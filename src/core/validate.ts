@@ -6,6 +6,9 @@ import { CMError } from "./binary";
 import { progress, trace } from "./progress";
 import { decodeText, encodeText } from "./text";
 import { gameRuleProblems } from "./rules";
+import { gameExesNear, exeKeyNames } from "./gameexe";
+import { KEY_SLOTS } from "./gamekeys";
+import { KEY_SITES } from "./keysites";
 import { readSetup, setupItems, encodeSetup, SETUP_FILE, SetupItem } from "./setup";
 import { Database, readJournal } from "./database";
 import { staffRow } from "./rows";
@@ -15,7 +18,7 @@ import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, addRecord,
 /** stop: the game can stop with an error (or a new game cannot start); warn: the game plays but not as you expect; info: tidy-up */
 export type Level = "stop" | "warn" | "info";
 export interface Check { id: string; title: string; count: number; examples: string[]; fix: string | null; info: string; level: Level }
-const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", division_size: "stop", setup_stop: "stop", squad_twice: "stop",
+const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", game_keys_exe: "info", division_size: "stop", division_size_exe: "warn", setup_stop: "stop", squad_twice: "stop",
   setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", dob_range: "warn", derived: "warn", club_same_name: "info",
   hist_orphan: "info", hist_year: "info", hist_noclub: "info", duplicates: "info", orphans: "info" };
 const MAX_EX = 25;
@@ -143,8 +146,19 @@ function collect(dir: string) {
   step(4, "counters and lists");
   // what the game itself looks for at its start (found in cm0102.exe)
   const recNames = (f: string, size: number) => { const b = db.extra.get(f) ?? readOpt(dir, f); const out: string[] = []; if (b) for (let i = 0; i + size <= b.length; i += size) out.push(decodeText(b, i + 4, 51)); return out; };
+  // the exe that comes with the database (in its folder or the folder above): a changed exe looks for other names
+  // (with several exes, the names of each are put together: a key that one of them looks for counts)
+  const exes = gameExesNear(dir), ownExes = exes.filter(e => !e.original), exeNames = ownExes.map(e => path.basename(e.file)).join(", ");
+  let exeSlots: string[][] | null = null;
+  if (ownExes.length && !exes.some(e => e.original)) {
+    const per = ownExes.map(e => exeKeyNames(e, KEY_SLOTS as [string, string[]][], KEY_SITES)).filter((x): x is string[][] => x !== null);
+    if (per.length) exeSlots = KEY_SLOTS.map((_, i) => [...new Set(per.flatMap(p => p[i]))]);
+  }
   const g = gameRuleProblems(db, { nation: db.nations, comp: [...db.comps, ...recNames("nation_comp.dat", S.COMP_SIZE)], club: db.clubNames,
-    award: recNames("staff_comp.dat", 101), colour: recNames("colour.dat", 58), continent: recNames("continent.dat", 198) });
+    award: recNames("staff_comp.dat", 101), colour: recNames("colour.dat", 58), continent: recNames("continent.dat", 198) },
+    exeSlots);
+  add("game_keys_exe", `Names of the original cm0102.exe that ${exeNames || "the exe beside this database"} does not look for`, g.notInExe, null,
+    `This database comes with its own game exe (${exeNames}). That exe no longer holds these names, so it does not look for them and the database needs none of them. Only the original cm0102.exe 3.9.68 and Bosman Edition would miss them.`);
   // A database with the new names of CM0102Patcher "Update names" (Holland -> Netherlands, German First Division ->
   // German Bundesliga ...; the March 2018 update and later) is made for a cm0102.exe that the patcher changed to look
   // for those names. Its keys are then no reason to stop: only the original cm0102.exe (and Bosman Edition, which
@@ -155,7 +169,9 @@ function collect(dir: string) {
     newNames
       ? "This database uses the new names of CM0102Patcher (\"Update names\"), e.g. Netherlands instead of Holland. Play it with a cm0102.exe patched by CM0102Patcher with \"Update names\": that exe looks for the new names, and these are fine. The original cm0102.exe 3.9.68 and Bosman Edition look for the old names and show \"Unable to find the ... index\" for each."
       : "At every start the game looks up some nations, competitions, clubs, awards and colours by their long name. When one is missing it stops with \"Unable to find the ... index\". Give the record its old name back (see the change log or a backup).");
-  add("division_size", "Divisions with fewer clubs than the game needs", g.short, null,
+  const ownExe = exeSlots !== null;
+  add(ownExe ? "division_size_exe" : "division_size", "Divisions with fewer clubs than the game needs", g.short, null, ownExe
+    ? `Some leagues of the original cm0102.exe 3.9.68 are made for a fixed number of clubs. This database comes with its own exe (${exeNames}), which can have other league sizes, so this is only a warning: if a new game stops with an error, move clubs into the division.` :
     "Some leagues are made for a fixed number of clubs (Greek National A Division 14, English Premier Division 20...). A new game stops with an error when the division has fewer. Move clubs into it.");
   // what else stops the game, from its code (faults F001/F002, F117, F118 of the CM 01/02 Bosman Edition register)
   const twice: string[] = [], noNation: string[] = [], seen = new Map<string, number>();

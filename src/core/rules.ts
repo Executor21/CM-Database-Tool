@@ -46,14 +46,22 @@ export function divisionMoveProblem(db: Database, club: number, from: number, to
 
 export interface NameSources { nation: string[]; comp: string[]; club: string[]; award: string[]; colour: string[]; continent: string[] }
 /** keys that no record holds (the game would stop at its start) and divisions below their fixed count */
-export function gameRuleProblems(db: Database, have: NameSources): { missing: string[]; short: string[] } {
+/** exeNames: for each key slot (by its index in KEY_SLOTS), the names that the database's own exe looks for there
+ *  (lower case; empty = it does not look for that key), when the database comes with a changed exe */
+export function gameRuleProblems(db: Database, have: NameSources, exeNames?: string[][] | null): { missing: string[]; short: string[]; notInExe: string[]; renamed: number } {
   const sets = Object.fromEntries(Object.entries(have).map(([k, v]) => [k, new Set((v as string[]).map(low))])) as Record<KeyKind, Set<string>>;
-  const missing: string[] = [];
-  for (const [kind, names] of KEY_SLOTS as [KeyKind, string[]][]) {
-    if (!have[kind]?.length) continue;                       // file not there: nothing to say
-    if (!names.some(n => sets[kind].has(low(n)))) missing.push(`${WHAT[kind]} "${names.join('" or "')}"`);
-  }
+  const missing: string[] = [], notInExe: string[] = [];
+  let renamed = 0;
+  (KEY_SLOTS as [KeyKind, string[]][]).forEach(([kind, names], i) => {
+    if (!have[kind]?.length) return;                         // file not there: nothing to say
+    if (names.some(n => sets[kind].has(low(n)))) return;      // the original name is there: fine for every exe
+    // the exe can only make a missing name fine: it no longer looks for the key, or it looks for a name the database has
+    const want = exeNames ? exeNames[i] : null;
+    if (want && !want.length) { notInExe.push(`${WHAT[kind]} "${names.join('" or "')}"`); return; }
+    if (want && want.some(n => sets[kind].has(n))) { renamed++; return; }
+    missing.push(`${WHAT[kind]} "${names.join('" or "')}"` + (want && want.some(n => !names.some(m => low(m) === n)) ? ` (its own exe looks for "${want.join('" or "')}")` : ""));
+  });
   const counts = divisionCounts(db), short: string[] = [];
   db.comps.forEach((name, id) => { const min = minClubs(name), n = counts.get(id) ?? 0; if (min && n < min) short.push(`${name}: ${n} clubs, the game needs ${min}`); });
-  return { missing, short };
+  return { missing, short, notInExe, renamed };
 }
