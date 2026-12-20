@@ -3,6 +3,7 @@
 Older versions are listed down to CM Database Editor 1.0.1.
 
 ## 3.1
+- **Windows 7 / 8 / 8.1 builds** (Electron 22, the last version that runs there): `... Win7 x64.exe` and `... Win7 x32.exe` next to the normal ones. Same program and version; build them with `npm run dist:win7`.
 - **English is the default language** (Greek stays one click away: View > Ελληνικά, or the Language buttons).
 - **One look for all the tools.** The same About window everywhere (name, version, short description, free and open source note with a link to the repository, and `© 2026 Executor21` last). Every label, button and heading starts each word with a capital letter, menus included.
 - The sidebar brand reads "CM Database Tool". Rounded version number (3.1).
