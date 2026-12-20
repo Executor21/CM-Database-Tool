@@ -124,3 +124,13 @@ test("3.0.19: compare and merge of the tables that are not people", () => {
   }
   assert.deepEqual(new Database(b).problems, []);
 });
+
+test("3.0.20: Check warns when the database folder has no euro.cfg", () => {
+  const d = tmpCopy("v1");
+  assert.equal(by(edValidate(d, "original"), "euro_cfg").count, 1);
+  assert.equal(by(edValidate(d, "original"), "euro_cfg").level, "warn");
+  fs.writeFileSync(path.join(d, "euro.cfg"), "x");
+  assert.equal(by(edValidate(d, "original"), "euro_cfg").count, 0);
+  fs.rmSync(path.join(d, "euro.cfg"));
+  assert.equal(by(edValidate(d, "bosman"), "euro_cfg").count, 0);
+});

@@ -1,4 +1,4 @@
-# CM Database Tool 3.0.19
+# CM Database Tool 3.0.20
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 
@@ -8,6 +8,9 @@ A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScri
 - Every write: checks first, a backup of the files it changes, atomic replace, verification from disk, and an entry in the change log; "Undo last change" goes back step by step.
 
 Build: `npm ci`, `npm test`, `npm start`. Windows portable exe (one file, no install): `npm run dist` -> `release/CM Database Tool <version> x64.exe`, `npm run dist32` -> `... ia32.exe` (electron-builder; builds on Linux too; scripts/afterPack.js puts the icon and version into the exe with resedit).
+
+## 3.0.20
+- **Check: euro.cfg.** A warning when the database folder has no `euro.cfg` (the set-up of the European competitions; every database ships its own, and a missing or wrong one can stop a new game at "Initialising game data", seen on the 1984/85 database). Not shown for Bosman Edition games. 118 tests.
 
 ## 3.0.19
 - **Fixers** in "Check database" (each is a ticked repair, one backup for all). They cover the problems that stop a game with "match_eng..cpp 612 / 652" (a side with fewer than 11 who can play), "virtual_staff..cpp 195" and "match_man..cpp 1225". The rules come from the CM0102-Rust rewrite of cm0102.exe (docs DEFEITOS_DO_ORIGINAL, CAMPOS, CORRECOES_NICKPATCHER) and the fault register of Bosman Edition (F005, F009, F010, F016, F084, F085):

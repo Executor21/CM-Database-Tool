@@ -20,7 +20,7 @@ import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, addRecord,
 export type Level = "stop" | "warn" | "info";
 export interface Check { id: string; title: string; count: number; examples: string[]; fix: string | null; info: string; level: Level }
 const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", game_keys_exe: "info", division_size: "stop", division_size_exe: "warn", setup_stop: "stop", squad_twice: "stop", u21_short: "warn", reserve_short: "warn", div_no_nation: "warn",
-  setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", dob_range: "warn", derived: "warn", club_same_name: "info",
+  setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", dob_range: "warn", derived: "warn", club_same_name: "info", euro_cfg: "warn",
   hist_orphan: "info", hist_year: "info", hist_noclub: "info", duplicates: "info", orphans: "info" };
 const MAX_EX = 25;
 // The new-game set-up (cm0102.exe 0x535a80, 0x53684b / 0x537c71; CM 01/02 Bosman Edition research
@@ -223,6 +223,10 @@ function collect(dir: string, target: Target = "auto") {
   const dn = divNoNationProblems(db, dir);
   add("div_no_nation", "Clubs in a division that have no nation", dn.map(p => `${p.name} (${p.division})${p.players ? `, ${p.players} people` : ""}${p.nation >= 0 ? ` → ${db.nations[p.nation]}` : " (its division has no nation either)"}`), "Give them the nation of their division",
     "The game takes everybody out of a club with no nation at the load, and it cannot top the club up with virtual players (0x90db33), so a fixture with it can stop with \"virtual_staff..cpp 195\" (Bosman Edition faults F084, F085). The fix gives the club the nation of its division (club competition record, offset 93).");
+  // euro.cfg: the European competitions' set-up, read by the game from the Data folder. Every database ships its own
+  // (1984/85 stops at "Initialising game data" without the right one). Bosman Edition keeps one in its game Data folder.
+  add("euro_cfg", "No euro.cfg in the database folder", game === "bosman" || fs.existsSync(path.join(dir, "euro.cfg")) ? [] : ["euro.cfg is missing next to index.dat"], null,
+    "Each database comes with its own euro.cfg (the set-up of the European competitions), which goes into the game's Data folder with the database. Without it, or with the euro.cfg of another database, a new game can stop at \"Initialising game data\" (seen on the 1984/85 database). Copy the euro.cfg of THIS database next to its .dat files. Some older databases are meant to be played without one, so this is only a warning.");
   step(5, "names the game looks for, clubs");
   const sf = readSetup(dir, db.extra.get(SETUP_FILE) ?? undefined);
   if (sf) {
