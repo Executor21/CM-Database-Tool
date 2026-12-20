@@ -254,10 +254,15 @@ export function edAwardSave(dir: string, aid: number, f: Record<string, string>,
 //   then one byte each, 36-42. Named by the code of cm0102.exe that reads them (Bosman Edition 0.8.9 schema.json,
 //   official_names_1): 36 allowing flow (0x6e9820), 37 discipline (card severity; "Harshness" on Official Stats),
 //   40 refereeing (chance to miss a foul, 0x6e9540), 41 running line (chance to miss an offside, 0x6ea7e4).
-//   38, 39 and 42 hold 0-20 values too, but no known code gives them a meaning (before 3.0.17 this tool named
-//   38-42 running line, timekeeping, important matches, pressure, refereeing: 40-42 were wrong).
+//   38, 39 and 42 hold 0-20 values too. 3.0.19: their names come from the record of the Rust rewrite of the game
+//   (CM0102-Rust, docs/CAMPOS.md "Referee" and levas/231: TOfficials, 43 bytes, +0x24..+0x2a = allowing flow,
+//   discipline, important matches, pressure, refereeing, running the line, time keeping; the order of the official
+//   editor's screen). No code of the game reads 38, 39 or 42 for a match (the Rust docs name only 36, 37, 40, 41),
+//   so they show on the editor's screen only. (Before 3.0.17 this tool named 40-42 wrong; 3.0.17 called 38, 39, 42 unknown.)
 const OF = 43;
-export const OF_ATTR: [string, number][] = [["allowing_flow", 36], ["discipline", 37], ["unknown_38", 38], ["unknown_39", 39], ["refereeing", 40], ["running_line", 41], ["unknown_42", 42]];
+export const OF_ATTR: [string, number][] = [["allowing_flow", 36], ["discipline", 37], ["important_matches", 38], ["pressure", 39], ["refereeing", 40], ["running_line", 41], ["time_keeping", 42]];
+/** names of 3.0.17 / 3.0.18 for the same bytes (an old script or sheet still works) */
+const OF_OLD: Record<string, string> = { unknown_38: "important_matches", unknown_39: "pressure", unknown_42: "time_keeping" };
 export function edOfficialList(dir: string, query = "") {
   const db = new Database(dir), of = readOpt(dir, "officials.dat") ?? Buffer.alloc(0), q = norm(query).trim(), out: any[] = [];
   for (let i = 0; i < of.length / OF; i++) {
@@ -283,6 +288,7 @@ export function edOfficialSave(dir: string, id: number, f: Record<string, string
   const file = path.join(dir, "officials.dat"), of = fs.readFileSync(file);
   if (!(id >= 0 && id < of.length / OF)) throw new CMError(`official ${id} does not exist`);
   const o = id * OF, errors: string[] = [], ci = readOpt(dir, "city.dat") ?? Buffer.alloc(0);
+  for (const [oldK, newK] of Object.entries(OF_OLD)) if (oldK in f && !(newK in f)) { f = { ...f, [newK]: f[oldK] }; }
   const tryIt = (fn: () => void) => { try { fn(); } catch (e: any) { errors.push(e.message); } };
   const nation = "nation" in f ? db.nationId.get(norm(f.nation)) : of.readInt32LE(o + 22);
   if (nation === undefined) errors.push(`nation "${f.nation}" is not in the database`);

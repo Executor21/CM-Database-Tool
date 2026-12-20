@@ -5,7 +5,7 @@ import * as path from "path";
 import { CMError } from "./binary";
 import { progress, trace } from "./progress";
 import { decodeText, encodeText } from "./text";
-import { gameRuleProblems } from "./rules";
+import { gameRuleProblems, codeNameProblems } from "./rules";
 import { gameExesNear, exeKeyNames } from "./gameexe";
 import { KEY_SLOTS } from "./gamekeys";
 import { KEY_SITES } from "./keysites";
@@ -13,12 +13,13 @@ import { readSetup, setupItems, encodeSetup, SETUP_FILE, SetupItem } from "./set
 import { Database, readJournal } from "./database";
 import { staffRow } from "./rows";
 import * as S from "./schema";
+import { u21Problems, reserveShortProblems, divNoNationProblems, squadTwice, dedupeSquads, fixU21, fixReserveShort, fixDivNoNation, U21_FIRST_YEAR, FILL_TO, NO_VIRTUAL_ABOVE } from "./fixers";
 import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, addRecord, orphanRecords, ALL_JOBS, nameIndexProblems } from "./editor";
 
 /** stop: the game can stop with an error (or a new game cannot start); warn: the game plays but not as you expect; info: tidy-up */
 export type Level = "stop" | "warn" | "info";
 export interface Check { id: string; title: string; count: number; examples: string[]; fix: string | null; info: string; level: Level }
-const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", game_keys_exe: "info", division_size: "stop", division_size_exe: "warn", setup_stop: "stop", squad_twice: "stop",
+const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", game_keys_exe: "info", division_size: "stop", division_size_exe: "warn", setup_stop: "stop", squad_twice: "stop", u21_short: "warn", reserve_short: "warn", div_no_nation: "warn",
   setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", dob_range: "warn", derived: "warn", club_same_name: "info",
   hist_orphan: "info", hist_year: "info", hist_noclub: "info", duplicates: "info", orphans: "info" };
 const MAX_EX = 25;
@@ -84,14 +85,33 @@ function utf8Setup(buf: Buffer): { buf: Buffer; n: number } {
   return { buf: n ? Buffer.from(s, "latin1") : buf, n };
 }
 
-function collect(dir: string) {
+// ---------------------------------------------------------------- which game the database is for (3.0.19)
+// CM 01/02 Bosman Edition skips the loan lines of player_setup.cfg that would stop the original game (faults F117, F118
+// of its register: a loan to the player's own club or B side, to a club without a nation, of a manager), so for it they
+// are information. Its folder is recognised by the schema.json that every release keeps in its game folder (the folder
+// that holds Data, Seasons and cm0102.exe), up to four folders above the database. The original game and every
+// patched exe keep the "stop".
+export type Target = "auto" | "original" | "bosman";
+export function bosmanFolder(dir: string): string | null {
+  let d = path.resolve(dir);
+  for (let i = 0; i < 5; i++) {
+    const f = path.join(d, "schema.json");
+    try { if (fs.statSync(f).isFile() && fs.readFileSync(f, "utf8").slice(0, 4000).includes("schema_version")) return d; } catch { /* not here */ }
+    const up = path.dirname(d); if (up === d) break; d = up;
+  }
+  return null;
+}
+function resolveTarget(dir: string, target: Target): "original" | "bosman" { return target === "bosman" || (target === "auto" && bosmanFolder(dir)) ? "bosman" : "original"; }
+
+function collect(dir: string, target: Target = "auto") {
+  const game = resolveTarget(dir, target);
   const T0 = Date.now(), step = (n: number, what: string) => { progress("check", n, 6, true); trace(`check: ${what} at ${Date.now() - T0} ms`); };
   step(0, "start");
   const db = new Database(dir);
   step(1, "database read");
   const name = (s: number) => { try { return db.fullName(s) || `staff ${s}`; } catch { return `staff ${s}`; } };
   const checks: Check[] = [];
-  const add = (id: string, title: string, items: string[], fix: string | null, info: string) => checks.push({ id, title, count: items.length, examples: items.slice(0, MAX_EX), fix, info, level: LEVEL[id] ?? "info" });
+  const add = (id: string, title: string, items: string[], fix: string | null, info: string, level?: Level) => checks.push({ id, title, count: items.length, examples: items.slice(0, MAX_EX), fix, info, level: level ?? LEVEL[id] ?? "info" });
 
   // career history
   if (hasHistory(db)) {
@@ -169,6 +189,10 @@ function collect(dir: string) {
     newNames
       ? "This database uses the new names of CM0102Patcher (\"Update names\"), e.g. Netherlands instead of Holland. Play it with a cm0102.exe patched by CM0102Patcher with \"Update names\": that exe looks for the new names, and these are fine. The original cm0102.exe 3.9.68 and Bosman Edition look for the old names and show \"Unable to find the ... index\" for each."
       : "At every start the game looks up some nations, competitions, clubs, awards and colours by their long name. When one is missing it stops with \"Unable to find the ... index\". Give the record its old name back (see the change log or a backup).");
+  // the 17 names that the game's code (not its load) finds records by (Bosman Edition schema, needed_names "code")
+  const haveNames = { nation: db.nations, comp: [...db.comps, ...recNames("nation_comp.dat", S.COMP_SIZE)], club: db.clubNames, award: recNames("staff_comp.dat", 101), colour: recNames("colour.dat", 58), continent: recNames("continent.dat", 198) };
+  add("game_code_names", "Names the game's code looks for (no box at the start)", codeNameProblems(haveNames), null,
+    "17 records that the game's code finds by their long name (Godoy Cruz, Elgin City, Peterhead, C.P. Mérida, the four Northern Irish Groups, the Turkish writers' cup, two Belgian awards, five colours). The game starts without them and shows no box, but the code that uses them can fail, and Bosman Edition refuses a delete or rename of such a record. Many community databases lack some of them.");
   const ownExe = exeSlots !== null;
   add(ownExe ? "division_size_exe" : "division_size", "Divisions with fewer clubs than the game needs", g.short, null, ownExe
     ? `Some leagues of the original cm0102.exe 3.9.68 are made for a fixed number of clubs. This database comes with its own exe (${exeNames}), which can have other league sizes, so this is only a warning: if a new game stops with an error, move clubs into the division.` :
@@ -176,28 +200,36 @@ function collect(dir: string) {
   // what else stops the game, from its code (faults F001/F002, F117, F118 of the CM 01/02 Bosman Edition register)
   const twice: string[] = [], noNation: string[] = [], seen = new Map<string, number>();
   for (let c = 0; c < db.nDom; c++) {
-    const sq = db.rosterSlots(c).slice(S.R_SQUAD, S.R_SQUAD + S.SQUAD_SIZE).filter(x => x >= 0);
-    const dup = sq.filter((x, i) => sq.indexOf(x) !== i);
-    if (dup.length) twice.push(`${db.clubNames[c]}: ${[...new Set(dup)].map(name).join(", ")}`);
     const m = mem.get(c) ?? [];
     if (m.length && db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_NATION) < 0) noNation.push(`${db.clubNames[c]}: ${m.map(([x]) => name(x)).slice(0, 5).join(", ")}${m.length > 5 ? ` (+${m.length - 5})` : ""}`);
     seen.set(db.clubNames[c], (seen.get(db.clubNames[c]) ?? 0) + 1);
   }
-  add("squad_twice", "Players twice in one club's squad", twice, "Recount them",
-    "A player in two squad places of the same club stops the game when the club picks its team (match_man.cpp 1225). Recounting the club lists puts everybody in one place.");
+  for (const t of squadTwice(db)) twice.push(`${db.clubName(t.club)}: ${t.ids.map(name).join(", ")}`);
+  add("squad_twice", "Players twice in one club's squad", twice, "Keep one place each",
+    "A player in two squad places of the same club (or national team) stops the game when the club picks its team (match_man.cpp 1225). The original game's own code puts a person into a squad without looking whether he is there (0x4cbd20, 0x53bd10, 0x7a6f10; Rust rewrite DEFEITOS_DO_ORIGINAL), and a loan to the club's own B side does the same. The fix keeps the first place of each player and closes up the list; a player who is in the squad list of a club that is not his is put right by \"Club lists and counters\".");
   add("club_no_nation", "People at clubs without a nation", noNation, null,
     "The game takes everybody out of a club that has no nation when it loads the database, so they start the game without a club. Give the club a nation or move them.");
   add("club_same_name", "Clubs with the same name", [...seen].filter(([, n]) => n > 1).map(([k, n]) => `${k} (${n})`), null,
     "The game finds clubs by name in player_setup.cfg and for its own key clubs, and then takes the first. The SI database already has some of these.");
   add("utf8_text", "Names saved as UTF-8 (the game shows \"JoÃ£o\")", utf8Texts(db, false), "Repair them",
     "The game reads one byte a letter (Windows-1252). These names were saved by another program as UTF-8, two bytes a letter, so the game shows them wrong (JoÃ£o for João). The repair writes them the way the game reads them, and the same names in player_setup.cfg too, so its lines still find the people and clubs.");
+  // Fixers (3.0.19): sides that cannot be filled up when the game needs them (match_eng 612 / 652, virtual_staff 195)
+  const u21 = u21Problems(db);
+  add("u21_short", `Nations whose under-21 side lacks players (born ${U21_FIRST_YEAR} or later)`, u21.map(p => `${p.name}: ${p.u21} players born ${U21_FIRST_YEAR}+ (${p.staff} people)`), "Add young players",
+    `The under-21 side of a nation picks players of the nation born in the year 21 before the game year (${U21_FIRST_YEAR}) or later. The game makes up virtual players for a side with fewer than ${FILL_TO}, except for a nation with more than ${NO_VIRTUAL_ABOVE} people (0x90dd5d): such a side stays short, and a match with fewer than 11 who can play stops with "virtual_staff..cpp 195", "match_eng..cpp 612" or "match_eng..cpp 652". The SI database has some of these nations (a game rarely plays them); a start year moved without moving the dates (CM Start Year "only" mode) makes it every big nation. The fix adds young players (born 1981-1985, ability 40-60) to clubs of the nation, up to ${FILL_TO}, with the nation's own names; they are made up, so check them in Players.`);
+  const rs = reserveShortProblems(db);
+  add("reserve_short", "Clubs with a reserve side and fewer than 11 players in their list", rs.map(p => `${p.name} (${p.reserve}): ${p.players} players`), `Fill the lists up to ${FILL_TO}`,
+    `A reserve match needs 11 players who can play, at most 3 of them over 21 (Bosman Edition faults F009, F010: "match_eng..cpp 612 / 652"). The game tops up an AI club with virtual players, so this matters mostly for the club you manage and for Bosman Edition games that run many seasons. A club with an empty list is not listed (the game makes up all its players). The fix adds young players of the club's nation up to ${FILL_TO}.`);
+  const dn = divNoNationProblems(db, dir);
+  add("div_no_nation", "Clubs in a division that have no nation", dn.map(p => `${p.name} (${p.division})${p.players ? `, ${p.players} people` : ""}${p.nation >= 0 ? ` → ${db.nations[p.nation]}` : " (its division has no nation either)"}`), "Give them the nation of their division",
+    "The game takes everybody out of a club with no nation at the load, and it cannot top the club up with virtual players (0x90db33), so a fixture with it can stop with \"virtual_staff..cpp 195\" (Bosman Edition faults F084, F085). The fix gives the club the nation of its division (club competition record, offset 93).");
   step(5, "names the game looks for, clubs");
   const sf = readSetup(dir, db.extra.get(SETUP_FILE) ?? undefined);
   if (sf) {
     const { items } = setupItems(db, sf);
     const line = (it: SetupItem, lv: string) => `line ${it.line + 1}: ${it.kind === "loan" ? "loan" : "future transfer"} ${[it.common, `${it.first} ${it.last}`.trim()].filter(Boolean).join(" / ")} → ${it.to} — ${it.problems.filter(p => p.level === lv).map(p => p.text).join("; ")}`;
-    add("setup_stop", "Loans that stop the game", items.filter(i => i.problems.some(p => p.level === "stop")).map(i => line(i, "stop")), "Remove those lines",
-      "LOAN lines of player_setup.cfg that the game signs when a new game starts: a loan to the player's own club (he is twice in its squad: match_man.cpp 1225 when the club picks its team), to a club without a nation, or of someone who is not a player (he ends up with a contract and no club: Database.cpp 17353 later). Found by CM 01/02 Bosman Edition (faults F117, F118), which skips such lines itself since 0.8.x; the original cm0102.exe and its patched versions do not. Lines the game skips anyway are only warnings.");
+    add("setup_stop", game === "bosman" ? "Loans that stop the original game (Bosman Edition skips them)" : "Loans that stop the game", items.filter(i => i.problems.some(p => p.level === "stop")).map(i => line(i, "stop")), "Remove those lines",
+      (game === "bosman" ? "This database is in a CM 01/02 Bosman Edition folder, and Bosman Edition skips these lines itself, so they do not stop it - they are information. The original cm0102.exe and its patched versions would stop. " : "") + "LOAN lines of player_setup.cfg that the game signs when a new game starts: a loan to the player's own club (he is twice in its squad: match_man.cpp 1225 when the club picks its team), to a club without a nation, or of someone who is not a player (he ends up with a contract and no club: Database.cpp 17353 later). Found by CM 01/02 Bosman Edition (faults F117, F118), which skips such lines itself since 0.8.x; the original cm0102.exe and its patched versions do not. Lines the game skips anyway are only warnings.", game === "bosman" ? "info" : "stop");
     add("setup_warn", "Loans / future transfers the game skips or gives to someone else", items.filter(i => i.problems.length && !i.problems.some(p => p.level === "stop")).map(i => line(i, "warn")), null,
       "Fix them in “Loans & transfers”.");
   }
@@ -206,9 +238,11 @@ function collect(dir: string) {
 }
 function readOpt(dir: string, f: string): Buffer | null { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p) : null; }
 
-export function edValidate(dir: string): Check[] { return collect(dir).checks; }
+export function edValidate(dir: string, target: Target = "auto"): Check[] { return collect(dir, target).checks; }
+/** which game folder the database sits in: "bosman" when a Bosman Edition game folder is found above it */
+export function edGameTarget(dir: string): { bosman: boolean; folder: string } { const f = bosmanFolder(dir); return { bosman: !!f, folder: f ?? "" }; }
 
-export function edValidateFix(dir: string, ids: string[]) {
+export function edValidateFix(dir: string, ids: string[], target: Target = "auto") {
   { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); }
   const want = new Set(ids);
   const db = new Database(dir);
@@ -236,7 +270,11 @@ export function edValidateFix(dir: string, ids: string[]) {
     if (n) { db.dirty.add("staff.dat"); db.resetMembers(); }
     done.records = n;
   }
-  if (want.has("derived") || want.has("squad_twice")) { const r = db.repairDerived(); done.recounted = r.rosters + r.names + r.nations; }
+  if (want.has("squad_twice")) { done.squads = dedupeSquads(db); }
+  if (want.has("div_no_nation")) { const r = fixDivNoNation(db, dir); done.nations = r.fixed; }
+  if (want.has("derived") || want.has("squad_twice") || want.has("div_no_nation")) { const r = db.repairDerived(); done.recounted = r.rosters + r.names + r.nations; }
+  if (want.has("u21_short")) { const r = fixU21(db); done.youths_u21 = r.added; }
+  if (want.has("reserve_short")) { const r = fixReserveShort(db); done.youths_reserve = r.added; }
   if (want.has("setup_stop")) {
     const sf = readSetup(dir);
     if (sf) {
@@ -253,8 +291,8 @@ export function edValidateFix(dir: string, ids: string[]) {
   trace(`fix: ${[...want].join(", ")}: changes made, saving`);
   const backup = db.save() ?? "";
   trace("fix: saved, checking again");
-  const after = collect(dir).checks;
+  const after = collect(dir, target).checks;
   trace("fix: done");
-  for (const id of want) { const c = after.find(x => x.id === id); if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
+  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "div_no_nation"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
   return { backup, done, checks: after };
 }

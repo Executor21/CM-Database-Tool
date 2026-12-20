@@ -153,7 +153,7 @@ function ask(w: Worker, first: { fn: string; args: unknown[] } | null): Promise<
 const sigOf = (args: unknown[]) => JSON.stringify(args.slice(0, 4));
 
 // calls that write to a database: closing the window meanwhile could leave a half-written database
-const WRITERS = new Set(["edStadiumSave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
+const WRITERS = new Set(["edStadiumSave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
 let writing = 0;
 async function runCore(fn: string, args: unknown[]): Promise<unknown> {
   const isWrite = WRITERS.has(fn) || (fn === "importFile" && args[4] === true);

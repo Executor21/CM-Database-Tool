@@ -1,4 +1,4 @@
-# CM Database Tool 3.0.18
+# CM Database Tool 3.0.19
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 
@@ -8,6 +8,18 @@ A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScri
 - Every write: checks first, a backup of the files it changes, atomic replace, verification from disk, and an entry in the change log; "Undo last change" goes back step by step.
 
 Build: `npm ci`, `npm test`, `npm start`. Windows portable exe (one file, no install): `npm run dist` -> `release/CM Database Tool <version> x64.exe`, `npm run dist32` -> `... ia32.exe` (electron-builder; builds on Linux too; scripts/afterPack.js puts the icon and version into the exe with resedit).
+
+## 3.0.19
+- **Fixers** in "Check database" (each is a ticked repair, one backup for all). They cover the problems that stop a game with "match_eng..cpp 612 / 652" (a side with fewer than 11 who can play), "virtual_staff..cpp 195" and "match_man..cpp 1225". The rules come from the CM0102-Rust rewrite of cm0102.exe (docs DEFEITOS_DO_ORIGINAL, CAMPOS, CORRECOES_NICKPATCHER) and the fault register of Bosman Edition (F005, F009, F010, F016, F084, F085):
+  - *Nations whose under-21 side lacks players*: the game tops a side up with made-up players to 15, but not the under-21 side of a nation with more than 500 people (0x90dd5d). The side picks players born 21 years before the game year (1980) or later. The check lists such nations with their count (the SI database has 13; a start year moved without moving the dates makes it every big nation). The fix adds young players (born 1981-1985, ability 40-60, names of the nation, a contract to 2004) to clubs of the nation with room, up to 15.
+  - *Clubs with a reserve side and fewer than 11 players*: lists of 1 to 10 players (112 in the SI database); the fix fills them to 15 with young players of the club's nation. Empty lists are left alone (the game makes up all their players).
+  - *Clubs in a division that have no nation*: the game empties them at the load and cannot top them up; the fix gives the club the nation of its division.
+  - *Players twice in one club's squad* now has a real repair: the first place of each player stays and the list is closed up (before, "Recount" did not remove the second copy). National teams are looked at too.
+- **Check: "Game" choice** (Automatic / Original / Bosman Edition). Inside a CM 01/02 Bosman Edition game folder (a schema.json above the database) the loan lines of player_setup.cfg that stop the original game are shown as information, because Bosman Edition skips them itself.
+- **Check: 17 "code" names** of Bosman Edition (needed_names "code": Godoy Cruz, Elgin City, Peterhead, C.P. Mérida, the Northern Irish Groups A-D, the Turkish writers' cup, two Belgian awards, five colours): listed as information when missing; renaming or taking over such a record is refused like the 1,263 load names.
+- **Officials**: bytes 38, 39 and 42 are now Important matches, Pressure and Time keeping (the TOfficials record of the Rust rewrite: +0x24..+0x2a = allowing flow, discipline, important matches, pressure, refereeing, running the line, time keeping; no code of the game reads 38, 39 or 42, so they only show on the editor's screen). Old field names (unknown_38...) still work in scripts.
+- **Compare and merge tables** (Compare databases, second card): clubs, nations, club and national competitions, stadiums, cities, officials and colours of another database against the current one, row by row by name, links shown by the name they point to. Merge brings the values of the rows you tick (or all changed) into the current database with one backup. A club whose new division would leave the old one below the game's fixed club count keeps its division and is listed. Rows that exist only in the other database are listed but not added.
+- 117 tests.
 
 ## 3.0.18
 - Databases whose preferences table (in staff.dat) has more or fewer rows than there are people now open. "CM 70-71 v3" (10,653 preference rows for 10,555 people) was refused as damaged; every person links to his own row, so the count does not have to match.

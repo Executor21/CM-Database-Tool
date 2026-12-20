@@ -1,6 +1,6 @@
 {
   "name": "cm-database-tool",
-  "version": "3.0.18",
+  "version": "3.0.19",
   "description": "Championship Manager 01/02 database tool: edit players, staff, clubs, nations, competitions and loans; export / import (CSV, XLSX); check, compare and repair the database",
   "main": "dist/main/main.js",
   "scripts": {

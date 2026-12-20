@@ -398,7 +398,7 @@ for (const v of ["v1", "v2"] as const) test(`${v}: stadiums, awards, officials, 
   assert.ok(r.ok, r.errors.join("|"));
   const o = api.edOfficialGet(d, 0); assert.equal(o.second_name, "Refereeson"); assert.equal(o.ca, 150); assert.equal(o.refereeing, 18); assert.equal(o.dob, "1965-02-01");
   // the bytes the game reads: refereeing 40, running line 41 (Bosman 0.8.9 official_names_1)
-  r = api.edOfficialSave(d, 0, { running_line: "11", allowing_flow: "7", discipline: "13", unknown_38: "3", unknown_39: "4", unknown_42: "5" }); assert.ok(r.ok, r.errors.join("|"));
+  r = api.edOfficialSave(d, 0, { running_line: "11", allowing_flow: "7", discipline: "13", important_matches: "3", pressure: "4", time_keeping: "5" }); assert.ok(r.ok, r.errors.join("|"));
   { const ob = fs.readFileSync(path.join(d, "officials.dat")); assert.deepEqual([...ob.subarray(36, 43)], [7, 13, 3, 4, 18, 11, 5]); }
   // stadium: nearby stadium, roof, heating
   r = api.edStadiumSave(d, 0, { nearby: api.edStadiumLookups(d).stadiums[1], roof: "1", heating: "1" }); assert.ok(r.ok, r.errors.join("|"));
