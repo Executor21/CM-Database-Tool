@@ -198,3 +198,9 @@ Checked on 25 databases (2004 to 2026 updates).
 - Database screen: "Check before playing" runs everything and shows the verdict.
 - New screen "Loans & transfers": the LOAN and FUTURE_TRANSFER lines of player_setup.cfg, each checked the way the game reads it (whom the game finds, lines it skips, a loan to the player's own club or to a club without a nation). Add, edit, delete (one or many). Lines written by the editor always carry the player's club, so the game finds the right person. Also "Transfer now": a new club and contract in the database, with the free-place check.
 - Undo last change: restores the backups of the newest change (step by step, back through the change log). The state before the undo is kept in a backup too. Merges now make a single backup.
+
+
+## Adapt To CM0102 (3.2)
+Maintenance > Adapt To CM0102 finds the names the CM0102 exe looks for that an older database (CM 98/99, 99/00, 00/01) does not have, and writes ready replacement files for the Data folder into a new folder (changed files only, or the whole Data folder). Your database is not changed. Choose the Data folder of CM0102 to also copy the text files the exe needs and to place missing clubs in the right nation. Missing nations are added (3.3) when the CM0102 Data folder is chosen.
+
+Step 3 (3.4) switches off in a copy of the exe the leagues of nations that the database does not play. The switch addresses come from John Locke's Big On-Off Switch (JLCollection, GPL-3.0).

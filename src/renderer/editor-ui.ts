@@ -211,7 +211,7 @@ type Kind = "players" | "nonplayers";
 interface HistLine { year: string; club: string; loan: boolean; apps: string; goals: string; warnings?: string[] }
 interface Draft { kind: Kind; fields: Record<string, string> }
 const state = {
-  tab: "db" as "db" | "players" | "nonplayers" | "clubs" | "world" | "more" | "loans" | "export" | "import" | "templates" | "check" | "dups" | "compare" | "backups" | "blank" | "help" | "about",
+  tab: "db" as "db" | "players" | "nonplayers" | "clubs" | "world" | "more" | "loans" | "export" | "import" | "templates" | "check" | "dups" | "compare" | "backups" | "blank" | "adapt" | "help" | "about",
   dir: "",   // no database until one is chosen (the last folder is only where the folder dialog starts)
   info: null as any,
   lookups: null as null | { nations: string[]; clubs: string[]; jobs: Record<number, string>; meta: { player: any[]; nonplayer: any[]; staff: any[] } },
@@ -236,6 +236,7 @@ const state = {
   skipRows: null as number[] | null, aliases: {} as Record<string, string>, dupTicks: {} as Record<number, boolean>,
   exportNation: "", exportClub: "", pureStaff: false, lastDir: "",
   tools: TOOLS_STATE,
+  adapt: { src: "", game: localStorage.getItem("cm.adaptGame") || "", out: "", plan: null as any, off: {} as Record<string, boolean>, full: false, text: true, move: true, exe: localStorage.getItem("cm.adaptExe") || "", hide: true, lgOff: {} as Record<string, boolean>, glOff: {} as Record<string, boolean>, res: null as any, err: "", shown: 150 },
   blank: { src: "", dst: "", eraseStaff: true, keepPlayers: false, eraseHistory: false, result: null as any },
 };
 const SETTINGS_KEYS = ["exportKind", "exportFmt", "importKind", "mode", "onlyProblems", "lastDir", "opt"] as const;
@@ -272,7 +273,7 @@ const NAV = (): [string, NavItem[]][] => [
     ["world", T("Έθνη & Διοργανώσεις", "Nations & Competitions"), "globe"], ["more", T("Γήπεδα, βραβεία, διαιτητές", "Stadiums, Awards, Officials"), "more"], ["loans", T("Δανεισμοί & μεταγραφές", "Loans & Transfers"), "swap"]]],
   ["Excel", [["export", T("Εξαγωγή", "Export"), "export"], ["import", T("Εισαγωγή", "Import"), "import"], ["templates", T("Πρότυπα XLSX", "XLSX Templates"), "template"]]],
   [T("Συντήρηση", "Maintenance"), [["check", T("Έλεγχος βάσης", "Check Database"), "check"], ["dups", T("Διπλά & παρόμοια", "Duplicates & Similar"), "copy"], ["compare", T("Σύγκριση βάσεων", "Compare Databases"), "compare"],
-    ["backups", T("Αντίγραφα & ιστορικό", "Backups & Log"), "backup"], ["blank", T("Κενή βάση", "Blank Database"), "blank"]]],
+    ["backups", T("Αντίγραφα & ιστορικό", "Backups & Log"), "backup"], ["blank", T("Κενή βάση", "Blank Database"), "blank"], ["adapt", T("Προσαρμογή στο CM0102", "Adapt To CM0102"), "compare"]]],
   ["", [["help", T("Οδηγίες", "Guide"), "help"], ["about", T("Σχετικά", "About"), "info"]]],
 ];
 function go(tab: typeof state.tab) {
@@ -305,7 +306,7 @@ function renderNav() {
 function render() {
   saveSettings(); renderNav();
   const m = $("main"); m.replaceChildren();
-  ({ db: viewDb, players: viewPeople, nonplayers: viewPeople, clubs: viewClubs, world: viewWorld, more: viewMore, loans: viewLoans, export: viewExport, import: viewImport, templates: viewTemplates, check: viewCheck, dups: viewDupsScreen, compare: viewCompare, blank: viewBlank, help: viewHelp, backups: viewBackups, about: viewAbout } as Record<string, (m: HTMLElement) => void>)[state.tab](m);
+  ({ db: viewDb, players: viewPeople, nonplayers: viewPeople, clubs: viewClubs, world: viewWorld, more: viewMore, loans: viewLoans, export: viewExport, import: viewImport, templates: viewTemplates, check: viewCheck, dups: viewDupsScreen, compare: viewCompare, blank: viewBlank, adapt: viewAdapt, help: viewHelp, backups: viewBackups, about: viewAbout } as Record<string, (m: HTMLElement) => void>)[state.tab](m);
   refreshSaveBar();
 }
 
@@ -1087,7 +1088,7 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "3.1")))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "3.9")))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
     h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database.")),
@@ -1977,6 +1978,88 @@ function viewBlank(m: HTMLElement) {
   } }, T("Δημιουργία κενής βάσης", "Create blank database")));
   if (b.result) m.append(h("div", { class: "card" }, b.result.error ? errBox(b.result.error) : h("div", {}, h("div", { class: "msg ok" }, T("✔ Η κενή βάση δημιουργήθηκε στο ", "✔ The blank database was created in ") + b.dst, h("ul", {}, ...b.result.summary.map((s: string) => h("li", {}, s)))),
     h("div", { class: "row" }, h("button", { class: "btn", onclick: () => openDb(b.dst) }, T("Άνοιγμα αυτής της βάσης", "Open this database")), h("button", { class: "btn", onclick: () => cm.open(b.dst) }, T("Εμφάνιση φακέλου", "Show folder"))))));
+}
+
+// ---------------------------------------------------------------- adapt an older database (CM 98/99, 99/00, 00/01 ...) to the CM0102 exe
+function viewAdapt(m: HTMLElement) {
+  const a = state.adapt;
+  m.append(h("h1", {}, T("Προσαρμογή στο CM0102", "Adapt to CM0102")),
+    h("p", { class: "sub" }, T("Ο exe του CM0102 ψάχνει μια λίστα ονομάτων (διοργανώσεις, βραβεία, χρώματα, σύλλογοι). Μια βάση από άλλο παιχνίδι (π.χ. CM 00/01) δεν τα έχει όλα και το παιχνίδι σταματά με σφάλμα. Εδώ βρίσκονται τα ονόματα που λείπουν και φτιάχνονται έτοιμα αρχεία για αντικατάσταση στον φάκελο Data: η βάση σου δεν αλλάζει ποτέ.",
+      "The CM0102 exe looks for a list of names (competitions, awards, colours, clubs). A database from another game (e.g. CM 00/01) does not have them all, and the game stops with an error. This finds the missing names and makes ready files to put in the Data folder. Your database is never changed.")));
+  if (!a.src && state.dir) a.src = state.dir;
+  const pathRow = (val: string, empty: string) => h("div", { class: "path" + (val ? "" : " empty") }, val || empty);
+  m.append(h("div", { class: "card" }, h("h3", {}, T("1. Η βάση που θα προσαρμοστεί (φάκελος Data)", "1. The Database To Adapt (Data Folder)")),
+    h("p", { class: "d" }, T("Δεν χρειάζεται να είναι ανοιχτή στο πρόγραμμα: αρκεί ο φάκελος (δουλεύει και με βάσεις που το πρόγραμμα δεν μπορεί να ανοίξει, π.χ. το αρχικό CM 98/99).", "It does not have to be open in the program: the folder is enough (it also works with databases the program cannot open, e.g. the original CM 98/99).")),
+    h("div", { class: "row wrap" }, pathRow(a.src, T("Δεν έχει επιλεγεί φάκελος", "No folder selected")),
+      h("button", { class: "btn", onclick: async () => { const f = await cm.pickFolder(T("Φάκελος Data της βάσης", "Data folder of the database"), a.src || undefined); if (f) { a.src = f; a.plan = null; a.res = null; render(); } } }, T("Επιλογή φακέλου…", "Choose Folder…")))));
+  m.append(h("div", { class: "card" }, h("h3", {}, T("2. Φάκελος Data του CM0102 (προαιρετικό)", "2. The Data Folder Of CM0102 (Optional)")),
+    h("p", { class: "d" }, T("Από εκεί αντιγράφονται τα αρχεία κειμένου που χρειάζεται ο exe (events_*.cfg, *.lng, language.ldb, pundit.cfg, savechip.rgn) και διαβάζονται τα έθνη των συλλόγων. Τα δικά της βάσης (euro.cfg, player_setup.cfg, weather.cfg) μένουν.", "The text files the exe needs (events_*.cfg, *.lng, language.ldb, pundit.cfg, savechip.rgn) are copied from there, and the nations of the clubs are read from it. The database's own files (euro.cfg, player_setup.cfg, weather.cfg) stay.")),
+    h("div", { class: "row wrap" }, pathRow(a.game, T("Δεν έχει επιλεγεί φάκελος", "No folder selected")),
+      h("button", { class: "btn", onclick: async () => { const f = await cm.pickFolder(T("Φάκελος Data του CM0102", "Data folder of CM0102"), a.game || undefined); if (f) { a.game = f; localStorage.setItem("cm.adaptGame", f); a.plan = null; a.res = null; render(); } } }, T("Επιλογή φακέλου…", "Choose Folder…")),
+      a.game && h("button", { class: "btn", onclick: () => { a.game = ""; localStorage.removeItem("cm.adaptGame"); a.plan = null; render(); } }, T("Καθαρισμός", "Clear"))),
+    h("div", { class: "row" }, h("button", { class: "btn primary", disabled: !a.src, onclick: async () => {
+      a.err = ""; a.res = null; a.off = {}; a.shown = 150;
+      try { a.plan = await core("adaptPlan", T("Ανάλυση ονομάτων…", "Analysing the names…"), a.src, a.game || undefined); } catch (e: any) { a.plan = null; a.err = e.message; }
+      render();
+    } }, T("Ανάλυση", "Analyse")))));
+  if (a.err) m.append(errBox(a.err));
+  const p = a.plan;
+  if (!p) return;
+  const on = (it: any) => a.off[it.id] === undefined ? it.on : a.off[it.id];
+  m.append(h("div", { class: "card" }, h("h3", {}, T("Τι βρέθηκε", "What Was Found")),
+    h("div", { class: "grid stats" }, stat(p.keys, T("ονόματα που ψάχνει ο exe", "names the exe looks for")), stat(p.missing, T("λείπουν", "missing"), p.missing ? "warn" : "ok"),
+      stat(p.counts.add, T("νέες άδειες εγγραφές", "new empty rows")), stat(p.counts.rename, T("μετονομασίες ίδιων πραγμάτων", "renames of the same thing")),
+      stat(p.counts.filler, T("σύλλογοι (άδειοι)", "clubs (empty ones)")), stat(p.counts.cannot, T("δεν γίνονται εδώ", "cannot be done here"), p.counts.cannot ? "warn" : "")),
+    p.blockers.length > 0 && h("div", { class: "msg bad" }, "⚠ " + p.blockers.join("; ")),
+    p.missing === 0 && h("div", { class: "msg ok" }, T("✔ Δεν λείπει κανένα όνομα: η βάση ταιριάζει ήδη με τον exe. Μπορεί να χρειάζονται μόνο τα αρχεία κειμένου.", "✔ No name is missing: the database already fits the exe. Maybe only the text files are needed.")),
+    p.missing > 150 && h("div", { class: "msg warn" }, T("Πολλά ονόματα λείπουν: πιθανόν η βάση φτιάχτηκε για δικό της exe (π.χ. Saturn, ρετρό βάσεις). Η προσαρμογή τη φέρνει στα ονόματα του απλού CM0102, όχι στον δικό της exe.", "Many names are missing: the database was probably made for an exe of its own (e.g. Saturn, retro databases). This brings it to the names of the plain CM0102, not to its own exe.")),
+    p.unresolved.length > 0 && h("div", { class: "msg warn" }, T("Δεν γίνονται εδώ (μένουν στο «Fix names» του CM Start Year, που αλλάζει τον exe): ", "Not possible here (left to CM Start Year's \"Fix names\", which changes the exe): "), p.unresolved.slice(0, 12).join(", ") + (p.unresolved.length > 12 ? ` … +${p.unresolved.length - 12}` : "")),
+    p.items.length > 0 && h("div", { class: "tablewrap" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...[T("Τι", "Kind"), T("Όνομα που ψάχνει ο exe", "Name The Exe Looks For"), T("Ενέργεια", "Action"), T("Λεπτομέρειες", "Details"), T("Ναι", "Do")].map(x => h("th", {}, x)))),
+      h("tbody", {}, ...p.items.slice(0, a.shown).map((it: any) => h("tr", {},
+        h("td", {}, it.kind), h("td", {}, it.name),
+        h("td", {}, it.action === "add" && it.kind === "nation" ? T("νέο έθνος + 2 εθνικές", "new nation + 2 teams") : it.action === "add" && it.kind === "club" ? T("νέος άδειος σύλλογος", "new empty club") : it.action === "add" ? T("νέα άδεια εγγραφή", "new empty row") : it.action === "rename" ? T("μετονομασία «", "rename \"") + (it.target?.name ?? "") + (lang === "el" ? "»" : "\"") : it.action === "filler" ? T("άδειος σύλλογος «", "empty club \"") + (it.target?.name ?? "") + (lang === "el" ? "»" : "\"") : T("δεν γίνεται", "cannot")),
+        h("td", { class: "d" }, it.reason),
+        h("td", {}, (it.action === "rename" || it.action === "filler" || (it.action === "add" && (it.kind === "nation" || it.kind === "club"))) ? h("input", { type: "checkbox", checked: on(it), onchange: (e: any) => { a.off[it.id] = e.target.checked; } }) : ""))))),
+      p.items.length > a.shown && h("div", { class: "row" }, h("button", { class: "btn", onclick: () => { a.shown += 300; render(); } }, T(`Εμφάνιση περισσότερων (${p.items.length - a.shown})`, `Show More (${p.items.length - a.shown})`)))),
+    h("p", { class: "d" }, T("Μια μετονομασία που κλείνεις γίνεται νέα άδεια εγγραφή (σύλλογοι: μένει όπως είναι). Μετονομάζονται μόνο εγγραφές της ίδιας χώρας με τις ίδιες λέξεις· οι σύλλογοι παίρνουν μόνο άδειες θέσεις χωρίς παίκτες.", "A rename that you turn off becomes a new empty row (clubs: left as they are). Only rows of the same nation with the same words are renamed; clubs only take empty places that have no players."))));
+  if (p.text.length) m.append(h("div", { class: "card" }, h("h3", {}, T("Αρχεία κειμένου του παιχνιδιού", "Text Files Of The Game")),
+    h("p", { class: "d" }, T(`Από τον φάκελο του CM0102: ${p.text.filter((x: any) => x.status === "copy").length} αντικαθίστανται (άλλο μέγεθος), ${p.text.filter((x: any) => x.status === "new").length} λείπουν από τη βάση, ${p.text.filter((x: any) => x.status === "same").length} είναι ήδη ίδια.`,
+      `From the CM0102 folder: ${p.text.filter((x: any) => x.status === "copy").length} differ and are replaced, ${p.text.filter((x: any) => x.status === "new").length} are missing in the database, ${p.text.filter((x: any) => x.status === "same").length} are already the same.`)),
+    h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.text, onchange: (e: any) => { a.text = e.target.checked; } }), h("div", {}, T("Αντίγραψε τα αρχεία κειμένου (μεγάλο αρχείο: language.ldb περίπου 200 MB)", "Copy The Text Files (Big: language.ldb Is About 200 MB)")))));
+  const lg = (p.leagues ?? []) as { nation: string; clubs: number; playable: boolean; switches: number }[];
+  const gl = (p.globals ?? []) as { label: string; name: string }[];
+  const glOn = (g: { label: string }) => a.glOff[g.label] === undefined ? true : a.glOff[g.label];
+  const lgOn = (l: { nation: string; playable: boolean }) => a.lgOff[l.nation] === undefined ? !l.playable : a.lgOff[l.nation];
+  if (lg.length) m.append(h("div", { class: "card" }, h("h3", {}, T("3. Πρωταθλήματα που παίζονται (προαιρετικό: αλλάζει τον exe)", "3. Playable Leagues (Optional: Changes The Exe)")),
+    h("p", { class: "d" }, T("Κάθε παιχνίδι είχε άλλα πρωταθλήματα που παίζονταν (π.χ. το CM 98/99 και 99/00 δεν παίζουν Ελλάδα, Φινλανδία, Πολωνία, Κροατία, Ρωσία, Τουρκία, Ουαλία, Ιρλανδία). Ο exe του CM0102 θέλει σύλλογους σε όλα τα πρωταθλήματα και σταματά με σφάλματα (π.χ. gre_second..cpp 80). Εδώ βγαίνει ένα αντίγραφο του exe με αυτά τα πρωταθλήματα κλειστά (διακόπτες του «Big On-Off Switch» του John Locke). Το αρχικό δεν αλλάζει.", "Each game had other leagues that were played (e.g. CM 98/99 and 99/00 do not play Greece, Finland, Poland, Croatia, Russia, Turkey, Wales, Ireland). The CM0102 exe wants clubs in all leagues and stops with errors (e.g. gre_second..cpp 80). This makes a copy of the exe with those leagues switched off (switches of John Locke's \"Big On-Off Switch\"). The original is not changed.")),
+    h("div", { class: "row wrap" }, pathRow(a.exe, T("Δεν έχει επιλεγεί exe (cm0102.exe 3.9.68)", "No exe selected (cm0102.exe 3.9.68)")),
+      h("button", { class: "btn", onclick: async () => { const f = await cm.pickOpen(T("Το cm0102.exe", "The cm0102.exe"), [{ name: "EXE", extensions: ["exe"] }]); if (f) { a.exe = f; localStorage.setItem("cm.adaptExe", f); render(); } } }, T("Επιλογή exe…", "Choose Exe…")),
+      a.exe && h("button", { class: "btn", onclick: () => { a.exe = ""; localStorage.removeItem("cm.adaptExe"); render(); } }, T("Καθαρισμός", "Clear"))),
+    a.exe && h("div", { class: "tablewrap" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...[T("Χώρα", "Nation"), T("Σύλλογοι σε πρωταθλήματα της χώρας", "Clubs In Leagues Of The Nation"), T("Διακόπτες", "Switches"), T("Κλείσε", "Switch Off")].map(x => h("th", {}, x)))),
+      h("tbody", {}, ...lg.map(l => h("tr", {}, h("td", {}, l.nation), h("td", {}, String(l.clubs)), h("td", {}, String(l.switches)),
+        h("td", {}, h("input", { type: "checkbox", checked: lgOn(l), onchange: (e: any) => { a.lgOff[l.nation] = e.target.checked; } }))))))),
+    a.exe && gl.length > 0 && h("div", { class: "tablewrap" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...[T("Διοργάνωση χωρίς χώρα που λείπει από τη βάση", "Competition Without A Nation That The Database Lacks"), T("Κλείσε", "Switch Off")].map(x => h("th", {}, x)))),
+      h("tbody", {}, ...gl.map(g => h("tr", {}, h("td", {}, g.name + " (" + g.label + ")"), h("td", {}, h("input", { type: "checkbox", checked: glOn(g), onchange: (e: any) => { a.glOff[g.label] = e.target.checked; } }))))))),
+    a.exe && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.hide, onchange: (e: any) => { a.hide = e.target.checked; } }), h("div", {}, T("Κρύψε τα κλειστά πρωταθλήματα και από την οθόνη επιλογής πρωταθλημάτων (νέο παιχνίδι)", "Also Hide The Switched-Off Leagues On The League Selection Screen (New Game)"))),
+    a.exe && h("p", { class: "d" }, T("Προεπιλογή: κλειστά όσα δεν έχουν σχεδόν καθόλου συλλόγους στη βάση.", "Default: switched off when the database has hardly any clubs there."))));
+  m.append(h("div", { class: "card" }, h("h3", {}, T("4. Δημιουργία αρχείων", "4. Make The Files")),
+    h("div", { class: "opts" },
+      h("label", { class: "opt" }, h("input", { type: "radio", name: "adfull", checked: !a.full, onchange: () => { a.full = false; } }), h("div", {}, T("Μόνο τα αρχεία που αλλάζουν (για επικόλληση πάνω στον φάκελο Data, «αντικατάσταση»)", "Only The Files That Change (To Paste Over The Data Folder, \"Replace\")"))),
+      h("label", { class: "opt" }, h("input", { type: "radio", name: "adfull", checked: a.full, onchange: () => { a.full = true; } }), h("div", {}, T("Ολόκληρος ο φάκελος Data (πλήρες αντίγραφο με τις αλλαγές)", "The Whole Data Folder (A Full Copy With The Changes)")))),
+    h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.move, onchange: (e: any) => { a.move = e.target.checked; } }), h("div", {}, h("div", {}, T("Βάλε τους συλλόγους των κοινών πρωταθλημάτων (π.χ. «A Premier Division» χωρίς χώρα) στα νέα πρωταθλήματα της χώρας τους", "Move The Clubs Of Shared Leagues (E.G. \"A Premier Division\" With No Nation) Into The New Leagues Of Their Nation")), h("div", { class: "d" }, T("Στο CM 98/99 και 99/00 η Ελλάδα, η Φινλανδία, η Πολωνία, η Κροατία, η Ρωσία, η Τουρκία, η Ουαλία κ.ά. παίζουν σε κοινά πρωταθλήματα. Χωρίς αυτό, τα νέα πρωταθλήματα θα έμεναν άδεια.", "In CM 98/99 and 99/00 Greece, Finland, Poland, Croatia, Russia, Turkey, Wales and others play in shared leagues. Without this the new leagues would stay empty.")))),
+    h("div", { class: "row wrap" }, pathRow(a.out, T("Δεν έχει επιλεγεί φάκελος αποτελέσματος (νέος, άδειος)", "No result folder selected (new, empty)")),
+      h("button", { class: "btn", onclick: async () => { const f = await cm.pickFolder(T("Νέος άδειος φάκελος για το αποτέλεσμα", "New empty folder for the result"), a.out || undefined); if (f) { a.out = f; render(); } } }, T("Επιλογή φακέλου…", "Choose Folder…"))),
+    h("div", { class: "row" }, h("button", { class: "btn primary", disabled: !a.out || p.blockers.length > 0, onclick: async () => {
+      a.err = ""; a.res = null;
+      const choices: Record<string, boolean> = {}; for (const it of p.items) choices[it.id] = on(it);
+      try { a.res = await core("adaptApply", T("Δημιουργία αρχείων… (τα μεγάλα αρχεία θέλουν λίγο)", "Making the files… (the big files take a moment)"), a.src, a.out, choices, { gameData: a.game || undefined, full: a.full, text: a.text && p.text.length > 0, moveClubs: a.move, exe: a.exe || undefined, hideLeagues: a.hide, leaguesOff: a.exe ? lg.filter(lgOn).map(l => l.nation) : undefined, compsOff: a.exe ? gl.filter(glOn).map(g => g.label) : undefined }); } catch (e: any) { a.err = e.message; }
+      render();
+    } }, T("Δημιουργία αρχείων", "Make The Files")))));
+  const r = a.res;
+  if (r) m.append(h("div", { class: "card" }, h("div", { class: "msg ok" }, T(`✔ Έτοιμα ${r.written.length} αρχεία στο ${r.outDir}: ${r.added.comps} νέες διοργανώσεις, ${r.added.awards} βραβεία, ${r.added.colours} χρώματα, ${r.renamed} μετονομασίες, ${r.fillers} σύλλογοι, ${r.moved} σύλλογοι μετακινήθηκαν σε νέα πρωταθλήματα, ${r.nations} έθνη, ${r.activated || 0} έθνη ενεργοποιήθηκαν (πήραν ήπειρο), ${r.clubs} νέοι σύλλογοι.` + (r.exe ? ` Exe: ${r.exe.off} διοργανώσεις κλειστές${r.exe.note ? " (" + r.exe.note + ")" : ""}.` : ""), `✔ ${r.written.length} files ready in ${r.outDir}: ${r.added.comps} new competitions, ${r.added.awards} awards, ${r.added.colours} colours, ${r.renamed} renames, ${r.fillers} clubs, ${r.moved} clubs moved into new leagues, ${r.nations} nations, ${r.activated || 0} nations switched on (given a continent), ${r.clubs} new clubs.` + (r.exe ? ` Exe: ${r.exe.off} competitions switched off${r.exe.note ? " (" + r.exe.note + ")" : ""}.` : ""))),
+    h("p", { class: "d" }, T("Τα αρχεία της βάσης είναι στον φάκελο «Data» μέσα στον φάκελο αποτελέσματος και το νέο exe δίπλα στο Data. Αντίγραψέ τα στο παιχνίδι ή χρησιμοποίησε τον φάκελο Data ως βάση. Η αναφορά είναι στο «adapt report.txt».", "The database files are in a \"Data\" folder inside the result folder and the new exe sits beside Data. Copy them into the game or use the Data folder as the database. The report is in \"adapt report.txt\".")),
+    h("div", { class: "row wrap" }, h("button", { class: "btn", onclick: () => cm.open(r.outDir) }, T("Εμφάνιση φακέλου", "Show The Folder")), h("button", { class: "btn", onclick: () => openDb(r.outDir) }, T("Άνοιγμα ως βάση", "Open As Database"))),
+    h("pre", { class: "log" }, r.report.slice(0, 400).join("\n") + (r.report.length > 400 ? `\n… +${r.report.length - 400}` : ""))));
 }
 
 // ---------------------------------------------------------------- guide tab

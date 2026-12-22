@@ -48,7 +48,7 @@ function buildMenu(): void {
     { label: "E&xcel", submenu: [go("export", "Εξαγωγή", "&Export"), go("import", "Εισαγωγή", "&Import"), go("templates", "Πρότυπα XLSX", "XLSX &Templates")] },
     { label: L("&Συντήρηση", "&Maintenance"), submenu: [
       go("check", "Έλεγχος βάσης", "&Check Database"), go("dups", "Διπλά & παρόμοια", "&Duplicates & Similar"), go("compare", "Σύγκριση βάσεων", "C&ompare Databases"),
-      go("backups", "Αντίγραφα & ιστορικό", "&Backups & Log"), go("blank", "Κενή βάση", "B&lank Database"),
+      go("backups", "Αντίγραφα & ιστορικό", "&Backups & Log"), go("blank", "Κενή βάση", "B&lank Database"), go("adapt", "Προσαρμογή στο CM0102", "&Adapt To CM0102"),
     ] },
     { label: L("&Προβολή", "&View"), submenu: [
       { label: L("Σκούρο θέμα", "&Dark Theme"), type: "radio", checked: menuTheme === "dark", click: () => send("theme:dark") },
@@ -153,7 +153,7 @@ function ask(w: Worker, first: { fn: string; args: unknown[] } | null): Promise<
 const sigOf = (args: unknown[]) => JSON.stringify(args.slice(0, 4));
 
 // calls that write to a database: closing the window meanwhile could leave a half-written database
-const WRITERS = new Set(["edStadiumSave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
+const WRITERS = new Set(["adaptApply", "edStadiumSave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
 let writing = 0;
 async function runCore(fn: string, args: unknown[]): Promise<unknown> {
   const isWrite = WRITERS.has(fn) || (fn === "importFile" && args[4] === true);

@@ -244,3 +244,4 @@ export async function exportAnnotated(dir: string, kind: ImportKind, file: strin
   return { rows: out.length, errors: ne, fixed: nf, skipped: ns };
 }
 export * from "./setup";
+export * from "./adapt";

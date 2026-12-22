@@ -14,6 +14,7 @@ import { Database, readJournal } from "./database";
 import { staffRow } from "./rows";
 import * as S from "./schema";
 import { u21Problems, reserveShortProblems, divNoNationProblems, squadTwice, dedupeSquads, fixU21, fixReserveShort, fixDivNoNation, U21_FIRST_YEAR, FILL_TO, NO_VIRTUAL_ABOVE } from "./fixers";
+import { fixClubNation, fixNoPlace, fixDobRange, fixSetupSkipped, skippedSetupLines } from "./fixers2";
 import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, addRecord, orphanRecords, ALL_JOBS, nameIndexProblems } from "./editor";
 
 /** stop: the game can stop with an error (or a new game cannot start); warn: the game plays but not as you expect; info: tidy-up */
@@ -143,12 +144,12 @@ function collect(dir: string, target: Target = "auto") {
   }
   add("job_records", "People whose job needs data they do not have", jobRec, "Give them the missing player / staff data",
     "E.g. a Player without player data: the game then makes up its own (random date of birth, attributes). The fix adds the data (attributes start at 10).");
-  add("dob_range", "Dates of birth the game will change", dobBad, null, "At a new game the game gives a new, random date of birth to a player younger than 14 or older than 50 and to other staff younger than 29 or older than 75 (their age on the first day, shown in brackets). This holds for the later seasons of CM 01/02 Bosman Edition too: it moves the whole database and keeps every age. With its rule option players_of_any_age, players of 10 to 60 and staff of 16 to 90 keep their dates. Change them in the editor if they matter.");
+  add("dob_range", "Dates of birth the game will change", dobBad, "Give them the nearest age the game accepts", "At a new game the game gives a new, random date of birth to a player younger than 14 or older than 50 and to other staff younger than 29 or older than 75 (their age on the first day, shown in brackets). This holds for the later seasons of CM 01/02 Bosman Edition too: it moves the whole database and keeps every age. With its rule option players_of_any_age, players of 10 to 60 and staff of 16 to 90 keep their dates. Change them in the editor if they matter.");
   const dups = [...dupMap.values()].filter(v => v.length > 1);
   add("duplicates", "Possible duplicates (same name and date of birth)", dups.map(v => `${name(v[0])}: staff_id ${v.join(", ")}`), null, "Look at them and delete the extra one if it is the same person.");
   const mem = db.members(), noPlace: string[] = [], noPlaceNat: string[] = [];
   for (const [c, m] of mem) { const jobOf = new Map(m); for (const s of Database.buildRoster(m).failed) if ((jobOf.get(s) ?? 0) >= 1 && (jobOf.get(s) ?? 0) <= 15) (c < db.nDom ? noPlace : noPlaceNat).push(`${db.clubName(c)}: ${name(s)} (${ALL_JOBS[jobOf.get(s) ?? -1] ?? jobOf.get(s)})`); }
-  add("no_place", "People with a club job but no place at the club", noPlace, null,
+  add("no_place", "People with a club job but no place at the club", noPlace, "Make them plain players, or let them leave the club",
     "The club's places for that job are full (5 coaches, 7 scouts, 3 physios, 1 manager...). The game can stop with an error. Free a place or change their job / club.");
   add("no_place_nat", "National teams with more staff than places", noPlaceNat, null,
     "The SI database already has some of these and the game plays with them; the extra people are simply not used by the national team.");
@@ -207,7 +208,7 @@ function collect(dir: string, target: Target = "auto") {
   for (const t of squadTwice(db)) twice.push(`${db.clubName(t.club)}: ${t.ids.map(name).join(", ")}`);
   add("squad_twice", "Players twice in one club's squad", twice, "Keep one place each",
     "A player in two squad places of the same club (or national team) stops the game when the club picks its team (match_man.cpp 1225). The original game's own code puts a person into a squad without looking whether he is there (0x4cbd20, 0x53bd10, 0x7a6f10; Rust rewrite DEFEITOS_DO_ORIGINAL), and a loan to the club's own B side does the same. The fix keeps the first place of each player and closes up the list; a player who is in the squad list of a club that is not his is put right by \"Club lists and counters\".");
-  add("club_no_nation", "People at clubs without a nation", noNation, null,
+  add("club_no_nation", "People at clubs without a nation", noNation, "Give the club a nation",
     "The game takes everybody out of a club that has no nation when it loads the database, so they start the game without a club. Give the club a nation or move them.");
   add("club_same_name", "Clubs with the same name", [...seen].filter(([, n]) => n > 1).map(([k, n]) => `${k} (${n})`), null,
     "The game finds clubs by name in player_setup.cfg and for its own key clubs, and then takes the first. The SI database already has some of these.");
@@ -221,7 +222,7 @@ function collect(dir: string, target: Target = "auto") {
   add("reserve_short", "Clubs with a reserve side and fewer than 11 players in their list", rs.map(p => `${p.name} (${p.reserve}): ${p.players} players`), `Fill the lists up to ${FILL_TO}`,
     `A reserve match needs 11 players who can play, at most 3 of them over 21 (Bosman Edition faults F009, F010: "match_eng..cpp 612 / 652"). The game tops up an AI club with virtual players, so this matters mostly for the club you manage and for Bosman Edition games that run many seasons. A club with an empty list is not listed (the game makes up all its players). The fix adds young players of the club's nation up to ${FILL_TO}.`);
   const dn = divNoNationProblems(db, dir);
-  add("div_no_nation", "Clubs in a division that have no nation", dn.map(p => `${p.name} (${p.division})${p.players ? `, ${p.players} people` : ""}${p.nation >= 0 ? ` → ${db.nations[p.nation]}` : " (its division has no nation either)"}`), "Give them the nation of their division",
+  add("div_no_nation", "Clubs in a division that have no nation", dn.map(p => `${p.name} (${p.division})${p.players ? `, ${p.players} people` : ""}${p.nation >= 0 ? ` → ${db.nations[p.nation]}` : " (its division has no nation either)"}`), "Give them the nation of their division (or of most of their people)",
     "The game takes everybody out of a club with no nation at the load, and it cannot top the club up with virtual players (0x90db33), so a fixture with it can stop with \"virtual_staff..cpp 195\" (Bosman Edition faults F084, F085). The fix gives the club the nation of its division (club competition record, offset 93).");
   // euro.cfg: the European competitions' set-up, read by the game from the Data folder. Every database ships its own
   // (1984/85 stops at "Initialising game data" without the right one). Bosman Edition keeps one in its game Data folder.
@@ -234,8 +235,8 @@ function collect(dir: string, target: Target = "auto") {
     const line = (it: SetupItem, lv: string) => `line ${it.line + 1}: ${it.kind === "loan" ? "loan" : "future transfer"} ${[it.common, `${it.first} ${it.last}`.trim()].filter(Boolean).join(" / ")} → ${it.to} — ${it.problems.filter(p => p.level === lv).map(p => p.text).join("; ")}`;
     add("setup_stop", game === "bosman" ? "Loans that stop the original game (Bosman Edition skips them)" : "Loans that stop the game", items.filter(i => i.problems.some(p => p.level === "stop")).map(i => line(i, "stop")), "Remove those lines",
       (game === "bosman" ? "This database is in a CM 01/02 Bosman Edition folder, and Bosman Edition skips these lines itself, so they do not stop it - they are information. The original cm0102.exe and its patched versions would stop. " : "") + "LOAN lines of player_setup.cfg that the game signs when a new game starts: a loan to the player's own club (he is twice in its squad: match_man.cpp 1225 when the club picks its team), to a club without a nation, or of someone who is not a player (he ends up with a contract and no club: Database.cpp 17353 later). Found by CM 01/02 Bosman Edition (faults F117, F118), which skips such lines itself since 0.8.x; the original cm0102.exe and its patched versions do not. Lines the game skips anyway are only warnings.", game === "bosman" ? "info" : "stop");
-    add("setup_warn", "Loans / future transfers the game skips or gives to someone else", items.filter(i => i.problems.length && !i.problems.some(p => p.level === "stop")).map(i => line(i, "warn")), null,
-      "Fix them in “Loans & transfers”.");
+    add("setup_warn", "Loans / future transfers the game skips or gives to someone else", items.filter(i => i.problems.length && !i.problems.some(p => p.level === "stop")).map(i => line(i, "warn")), skippedSetupLines(db, dir).size ? "Remove the lines the game skips, name the club on the others" : null,
+      "Fix them in “Loans & transfers”. The fix removes the lines that the game skips anyway (nobody found, unknown club, wrong dates): they do nothing. Lines that the game obeys in another way than meant (two people with the name, a name that fits many) stay for you to look at.");
   }
   step(6, "loans and transfers");
   return { db, checks };
@@ -275,12 +276,16 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
     done.records = n;
   }
   if (want.has("squad_twice")) { done.squads = dedupeSquads(db); }
-  if (want.has("div_no_nation")) { const r = fixDivNoNation(db, dir); done.nations = r.fixed; }
-  if (want.has("derived") || want.has("squad_twice") || want.has("div_no_nation")) { const r = db.repairDerived(); done.recounted = r.rosters + r.names + r.nations; }
+  if (want.has("div_no_nation")) { const r = fixDivNoNation(db, dir); done.nations = r.fixed; if (!want.has("club_no_nation")) { const r2 = fixClubNation(db, dir); done.nations += r2.fixed; } }
+  if (want.has("club_no_nation")) { const r = fixClubNation(db, dir); done.club_nations = r.fixed; if (r.left) done.club_nations_left = r.left; }
+  if (want.has("no_place")) { const r = fixNoPlace(db); done.demoted = r.demoted; done.released = r.released; }
+  if (want.has("dob_range")) { done.birth_dates = fixDobRange(db); }
+  if (want.has("setup_warn")) { done.setup_skipped = fixSetupSkipped(db, dir); }
+  if (want.has("derived") || want.has("squad_twice") || want.has("div_no_nation") || want.has("club_no_nation") || want.has("no_place")) { const r = db.repairDerived(); done.recounted = r.rosters + r.names + r.nations; }
   if (want.has("u21_short")) { const r = fixU21(db); done.youths_u21 = r.added; }
   if (want.has("reserve_short")) { const r = fixReserveShort(db); done.youths_reserve = r.added; }
   if (want.has("setup_stop")) {
-    const sf = readSetup(dir);
+    const sf = readSetup(dir, db.extra.get(SETUP_FILE) ?? undefined);
     if (sf) {
       const bad = new Set(setupItems(db, sf).items.filter(i => i.problems.some(p => p.level === "stop")).map(i => i.line));
       if (bad.size) { db.extra.set(SETUP_FILE, encodeSetup({ ...sf, lines: sf.lines.filter((_, i) => !bad.has(i)) })); done.setup = bad.size; }
@@ -297,6 +302,6 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
   trace("fix: saved, checking again");
   const after = collect(dir, target).checks;
   trace("fix: done");
-  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "div_no_nation"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
+  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "div_no_nation", "club_no_nation", "no_place", "setup_warn", "dob_range"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
   return { backup, done, checks: after };
 }
