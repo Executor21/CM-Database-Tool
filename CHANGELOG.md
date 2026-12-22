@@ -2,6 +2,21 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.0
+- First release under the number 4.0 (the work of 3.9 to 3.13 below: Saturn v4 to v9 fixes for `comp_stats..cpp 1664`, fill of leagues up to the CM0102 club counts, Australia back in Oceania, Adapt and Fix changes).
+
+- **Saturn Patch v4 to v9: Australia goes back to Oceania (`comp_stats..cpp 1664` with any league, Australia also two more errors).** Saturn v4 moved Australia from Oceania to Asia (its exe counts it so). The CM0102 exe's Oceania and Asian competitions (Oceania Nations Cup, Asian Cup, qualifiers) are made for Australia in Oceania, and without it they miss a team, which stops "Initialising game data" whatever leagues are chosen. Adapt now sets the continent of Australia to the one of the CM0102 database. This is the only nation continent that differs between Saturn v3 (works) and v4 (error) next to the added nations.
+- **Australian National Soccer League is filled up to its 13 clubs** (Saturn restructured it to 10; with only Australia selected the exe stopped with `aus_nsl..cpp 594` and `aus_nsl..cpp 77`). Australia has no on/off switch in the exe, so the fill of leagues missed it before.
+- 127 tests.
+
+## 3.12
+- **Saturn v4 and later: "English National League North" is filled up to 23 clubs.** Saturn v4 restructured the English Northern Premier League Premier Division to 22 clubs (renamed English National League North); the exe's English FA Cup and FA Trophy pick clubs from it by position and the CM0102 database has 23. Adapt did not know that the two names are the same league, so it never counted it. The fill now also finds leagues by their old CM0102Patcher name (from the "Update names" list). This is the change between Saturn v3 (works) and v4 (comp_stats..cpp 1664).
+- 127 tests.
+
+## 3.11
+- **Adapt fills every playable league up to the club count of the CM0102 database** (before: only the leagues of the division-size rules). Saturn v4: "Portuguese Third Division" had 93 clubs against 94, "French National" 18 against 20, "Polish Second Division" 18 against 20 (v1 to v3 only the Argentine Third Division and Finnish Second Division West). Free empty clubs of the nation come first, else new empty "Filler" clubs. Shared "Lower Division" pools are not touched.
+- 127 tests.
+
 ## 3.10
 - **Saturn Patch v4 to v9: `comp_stats..cpp 1664` while "Initialising game data" (second cause).** The exe's own league "Reserve" is a shared league of reserve sides. Saturn v1 to v3 keep 22 clubs in it and the exe copes with that; from v4 on it holds 77 clubs (v4), 79 (v5 to v7), 83 (v8) and 215 (v9: Italian, English, Spanish, German, Brazilian sides ...), the same moment the error appears (v1 to v3 work, v4 and later do not). Adapt now keeps the first 22 clubs of "Reserve" and moves the others into the shared "A Lower Division", listed in the report. Nothing changes for v1 to v3.
 - 127 tests.

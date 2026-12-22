@@ -588,15 +588,24 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   // Divisions that have fewer clubs than the exe's league needs ("French National: 18 clubs, the game needs 20": the exe stops with
   // comp_util..cpp 241 or the like): a free club of the nation that plays in no competition and has no people comes in, else a new empty club
   {
-    const cc = F["club_comp.dat"], okN = new Set(plan.leagues.filter(l => l.playable).map(l => low(l.nation))), offN = new Set((opts.exe ? opts.leaguesOff ?? [] : []).map(low));
+    const cc = F["club_comp.dat"], okN = new Set(plan.leagues.filter(l => l.playable).map(l => low(l.nation))), offN = new Set((opts.exe ? opts.leaguesOff ?? [] : []).map(low)), swN = new Set(plan.leagues.map(l => low(l.nation)));
     const isEmpty = (cb: Buffer, row: number) => { const o = row * CLUB; for (const [off, c] of [[155, 6], [215, 50], [415, 5], [435, 7], [463, 3], [480, 20]] as [number, number][]) for (let j = 0; j < c; j++) if (cb.readInt32LE(o + off + 4 * j) >= 0) return false; return true; };
     const wantNew: { name: string; nation: string; div: number }[] = [];
+    // the CM0102 database says how many clubs each of its leagues has: a playable nation's league with fewer is filled up to that
+    // (Saturn v4: "Portuguese Third Division" 93 against 94)
+    const refCnt = new Map<string, number>(), oldNameOf = new Map<string, string>();
+    for (const [o, n] of UPDATE_NAMES.comp) oldNameOf.set(low(n), o);   // "English National League North" is "English Northern Premier League Premier Division" in the CM0102 database
+    if (opts.gameData && fs.existsSync(path.join(opts.gameData, "club.dat")) && fs.existsSync(path.join(opts.gameData, "club_comp.dat"))) {
+      const rc = fs.readFileSync(path.join(opts.gameData, "club.dat")), rcc = fs.readFileSync(path.join(opts.gameData, "club_comp.dat")), rn = new Map<number, number>();
+      for (let r = 0; r * CLUB + CLUB <= rc.length; r++) { const d = rc.readInt32LE(r * CLUB + 87); if (d >= 0) rn.set(d, (rn.get(d) ?? 0) + 1); }
+      for (const [d, n] of rn) if (rcc.readInt32LE(d * COMP + 93) >= 0) refCnt.set(low(decodeText(rcc, d * COMP + 4, 51).trim()), n);
+    }
     const cb0 = F["club.dat"], nDomNow = cb0.length / CLUB, cnt = new Map<number, number>();
     for (let r = 0; r < nDomNow; r++) { const d = cb0.readInt32LE(r * CLUB + 87); if (d >= 0) cnt.set(d, (cnt.get(d) ?? 0) + 1); }
     const clubNm = (r: number) => decodeText(cb0, r * CLUB + 4, 51);
     for (const [d, n] of [...cnt].sort((a, b) => a[0] - b[0])) {
-      const dn = decodeText(cc, d * COMP + 4, 51).trim(), min = minClubs(dn), nat = cc.readInt32LE(d * COMP + 93);
-      if (!min || n >= min || nat < 0 || offN.has(low(nationName[nat] ?? "")) || !okN.has(low(nationName[nat] ?? ""))) continue;
+      const dn = decodeText(cc, d * COMP + 4, 51).trim(), nat = cc.readInt32LE(d * COMP + 93), min = Math.max(minClubs(dn), /lower division$/i.test(dn) ? 0 : refCnt.get(low(dn)) ?? refCnt.get(low(oldNameOf.get(low(dn)) ?? "")) ?? 0);
+      if (!min || n >= min || nat < 0 || offN.has(low(nationName[nat] ?? "")) || (swN.has(low(nationName[nat] ?? "")) ? !okN.has(low(nationName[nat] ?? "")) : low(nationName[nat] ?? "") !== "australia")) continue;   // nations with no exe switch: only Australia (aus_nsl..cpp 77 / 594 need the 13 clubs of its league)
       let need = min - n; const got: string[] = [];
       for (let r = 0; r < nDomNow && need > 0; r++) {
         if (cb0.readInt32LE(r * CLUB + 83) !== nat || cb0.readInt32LE(r * CLUB + 87) >= 0 || !isEmpty(cb0, r)) continue;
@@ -635,6 +644,17 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       g.copy(nb, i + 117, 117, 134); g.copy(nb, i + 168, 168, 176); g.copy(nb, i + 224, 224, 248);
       activated++; per[dbCont[c]] = (per[dbCont[c]] ?? 0) + 1;
       report.push(`ACTIVATED nation "${decodeText(nb, i + 4, 51)}" (${dbCont[c]}): the database kept it without a continent, the exe's competitions need it`);
+    }
+    // Saturn v4 and later moved Australia from Oceania to Asia (their exe code counts it so); the CM0102 exe's Oceania and Asia competitions
+    // (Oceania Nations Cup, Asian Cup, qualifiers) are made for Australia in Oceania and give a missing team otherwise (comp_stats..cpp 1664)
+    for (let i = 0; i + NATION <= nb.length; i += NATION) {
+      if (low(decodeText(nb, i + 4, 51)) !== "australia") continue;
+      const g = ref.get("australia"); if (!g) break;
+      const c = map(g.readInt32LE(113));
+      if (c >= 0 && nb.readInt32LE(i + 113) !== c) {
+        nb.writeInt32LE(c, i + 113); changed.add("nation.dat");
+        report.push(`CONTINENT of "Australia" set back to ${dbCont[c]}: the CM0102 exe's competitions of the continents are made for it there`);
+      }
     }
     if (activated) { changed.add("nation.dat"); report.push(`${activated} nations got a continent (${Object.entries(per).map(([k, v]) => `${k} ${v}`).join(", ")}).`); }
   }
