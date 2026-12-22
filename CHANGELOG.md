@@ -2,6 +2,10 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 3.10
+- **Saturn Patch v4 to v9: `comp_stats..cpp 1664` while "Initialising game data" (second cause).** The exe's own league "Reserve" is a shared league of reserve sides. Saturn v1 to v3 keep 22 clubs in it and the exe copes with that; from v4 on it holds 77 clubs (v4), 79 (v5 to v7), 83 (v8) and 215 (v9: Italian, English, Spanish, German, Brazilian sides ...), the same moment the error appears (v1 to v3 work, v4 and later do not). Adapt now keeps the first 22 clubs of "Reserve" and moves the others into the shared "A Lower Division", listed in the report. Nothing changes for v1 to v3.
+- 127 tests.
+
 ## 3.9
 - **Saturn Patch v4 to v9: `comp_stats..cpp 1664` on "Initialising game data" fixed (found in the Adapt output of v4).** Adapt moved the clubs of the shared league "A Lower Division" into a new league of the nation even when the exe fills that league itself and expects it empty: 2 Croatian clubs went into "Croatian Second Division" (Saturn v4/v9), 26 to 35 Finnish clubs into "Finnish First Division" (v8, v9), 20 Irish clubs into "Irish League First Division" (v1). A league with a few clubs, or with clubs it does not expect, gives a missing club to the statistics. Clubs are now moved only into leagues the exe knows a club count for; checked on all nine Saturn databases: nothing is moved any more.
 - 127 tests.

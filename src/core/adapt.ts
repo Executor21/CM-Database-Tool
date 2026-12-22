@@ -567,6 +567,24 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     }
     if (moved) changed.add("club.dat");
   }
+  // The exe's own competition "Reserve" (a shared league of reserve sides): Saturn v1-v3 keep 22 clubs in it and the exe copes, from v4 on it holds
+  // 45 to 215 (foreign reserve sides, U23 sides). The exe's club lists for it are not made for that and give a missing club
+  // (comp_stats..cpp 1664 while "Initialising game data"). The clubs over the first 22 go to the shared "A Lower Division".
+  {
+    const cc = F["club_comp.dat"], cb = F["club.dat"], RES_MAX = 22;
+    const rowOf = (n: string) => { for (let i = 0; i + COMP <= cc.length; i += COMP) if (decodeText(cc, i + 4, 51).trim() === n) return i / COMP; return -1; };
+    const res = rowOf("Reserve"), low2 = rowOf("A Lower Division");
+    if (res >= 0 && low2 >= 0) {
+      const inRes: number[] = [];
+      for (let r = 0; r * CLUB + CLUB <= cb.length; r++) if (cb.readInt32LE(r * CLUB + 87) === res) inRes.push(r);
+      if (inRes.length > RES_MAX) {
+        const out = inRes.slice(RES_MAX);
+        for (const r of out) { cb.writeInt32LE(low2, r * CLUB + 87); if (cb.readInt32LE(r * CLUB + 91) === res) cb.writeInt32LE(low2, r * CLUB + 91); }
+        changed.add("club.dat");
+        report.push(`MOVED ${out.length} reserve sides from "Reserve" (${inRes.length} clubs) into "A Lower Division": the exe's "Reserve" league copes with ${RES_MAX}`);
+      }
+    }
+  }
   // Divisions that have fewer clubs than the exe's league needs ("French National: 18 clubs, the game needs 20": the exe stops with
   // comp_util..cpp 241 or the like): a free club of the nation that plays in no competition and has no people comes in, else a new empty club
   {
