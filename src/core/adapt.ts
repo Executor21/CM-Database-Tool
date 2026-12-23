@@ -402,7 +402,7 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
       if (n >= 0) { perNation.set(n, (perNation.get(n) ?? 0) + 1); let k = 0; for (let j = 0; j < 50; j++) if (clubB.readInt32LE(i + 215 + 4 * j) >= 0) k++; if (k >= 11) withPeople.set(n, (withPeople.get(n) ?? 0) + 1); }
     }
   }
-  for (const nm of new Set(ONOFF.map(x => x[2]).filter((x): x is string => !!x))) {
+  for (const nm of new Set([...ONOFF.map(x => x[2]).filter((x): x is string => !!x), "Australia"])) {   // Australia has no switch in the exe (the Big On-Off Switch has none either): it can only be hidden on the start screen
     const ni = nationName.findIndex(n => low(n) === low(nm) || (low(nm) === "holland" && low(n) === "netherlands")), clubs = ni >= 0 ? perNation.get(ni) ?? 0 : 0;
     // played when the database has clubs in its leagues; a database of a game that did not play the nation (CM 98/99: Greece, Russia, Turkey, Poland ...)
     // has the clubs but hardly any squads in them, and the exe's leagues cannot be made from those (old 1965-1980 databases are filled instead)

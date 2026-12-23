@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.9
+- **Australia is in the list of the switch-off step.** The exe has no switch for Australia (the Big On-Off Switch has none either), so before it could not be closed or hidden. It is now in the table with 0 switches: when it is ticked "Switch Off" its league is hidden on the start screen (CM 98/99 has Australian clubs but no squads in them, so it is ticked by default there). Saturn output unchanged.
+
 ## 4.8
 - **Hiding the switched-off leagues on the start screen used the wrong nation ids** (found in Tasos's 98/99 report: "10 leagues hidden (nation ids 48, 69, 76 ...)"). The ids were those of the CM0102 database; the start screen compares the ids of the loaded database, and CM 98/99, 99/00 and 70-71 number the nations differently (Croatia is 47 there, 48 in CM0102), so other nations were hidden or none. The patch now uses the database's own ids (Holland / Netherlands either name). The switch-off of the competitions was right (same 143 places as the Big On-Off Switch of JLCollection).
 
