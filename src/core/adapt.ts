@@ -420,7 +420,7 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
 
 // ---- the result ---------------------------------------------------------------------------------------------------------------
 /** choices: item id -> true/false (rename / filler on or off); an item that is turned off becomes a new empty row (rename) or is left alone (filler) */
-export function adaptApply(dir: string, outDir: string, choices: Record<string, boolean>, opts: { gameData?: string; full?: boolean; text?: boolean; moveClubs?: boolean; exe?: string; leaguesOff?: string[]; compsOff?: string[]; hideLeagues?: boolean } = {}): AdaptResult {
+export function adaptApply(dir: string, outDir: string, choices: Record<string, boolean>, opts: { gameData?: string; full?: boolean; text?: boolean; moveClubs?: boolean; exe?: string; leaguesOff?: string[]; compsOff?: string[]; hideLeagues?: boolean; /** with an exe: a league the exe needs that cannot be filled is switched off (the Big On-Off Switch place of that league) instead of getting empty clubs */ offShort?: boolean } = {}): AdaptResult {
   if (path.resolve(outDir) === path.resolve(dir)) throw new CMError("the result goes to another folder: the database itself is never changed here");
   if (fs.existsSync(outDir) && fs.readdirSync(outDir).length) throw new CMError(`${outDir} is not empty: choose a new or empty folder`);
   const plan = adaptPlan(dir, opts.gameData);
@@ -514,6 +514,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   }
   // new clubs: rows at the end of club.dat; the national teams (nat_club.dat) follow the clubs, so their ids move up
   let clubsAdded = 0;
+  const shortOffLabels: string[] = [];   // leagues switched off instead of filled (opts.offShort)
   const addNewClubs = (list: { name: string; nation?: string }[]): number => {
     let added = 0;
     const cb = F["club.dat"], nDom0 = cb.length / CLUB, nNat0 = F["nat_club.dat"].length / CLUB, rows: Buffer[] = [];
@@ -670,6 +671,11 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     for (const [d, n] of [...cnt].sort((a, b) => a[0] - b[0])) {
       const dn = decodeText(cc, d * COMP + 4, 51).trim(), nat = cc.readInt32LE(d * COMP + 93), min = Math.max(minClubs(dn), /lower division$/i.test(dn) ? 0 : refCnt.get(low(dn)) ?? refCnt.get(low(oldNameOf.get(low(dn)) ?? "")) ?? 0);
       if (!min || n >= min || nat < 0 || offN.has(low(nationName[nat] ?? "")) || (swN.has(low(nationName[nat] ?? "")) ? !okN.has(low(nationName[nat] ?? "")) : low(nationName[nat] ?? "") !== "australia")) continue;   // nations with no exe switch: only Australia (aus_nsl..cpp 77 / 594 need the 13 clubs of its league)
+      if (opts.offShort && opts.exe) {
+        const key = (t: string) => low(t).replace(/\(.*?\)/g, "").replace(/\b(division|league)\b/g, "").replace(/[^a-z0-9]+/g, "");
+        const hit = ONOFF.find(x => x[2] && key(x[1]) === key(dn) && low(x[2]) === low(nationName[nat] ?? ""));
+        if (hit) { shortOffLabels.push(hit[1]); report.push(`SWITCHED OFF league "${dn}" (${nationName[nat]}): ${n} clubs, the exe needs ${min}; instead of empty clubs its place "${hit[1]}" of the Big On-Off Switch is switched off`); continue; }
+      }
       let need = min - n; const got: string[] = [];
       for (let r = 0; r < nDomNow && need > 0; r++) {
         if (cb0.readInt32LE(r * CLUB + 83) !== nat || cb0.readInt32LE(r * CLUB + 87) >= 0 || !isEmpty(cb0, r)) continue;
@@ -883,7 +889,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   let exeOut: Buffer | null = null;
   if (opts.exe && fs.existsSync(opts.exe)) {
     for (const l of plan.leagues) report.push(`NATION ${l.nation}: ${(opts.leaguesOff ?? []).map(low).includes(low(l.nation)) ? "SWITCHED OFF" : "kept"} - ${l.reason === "ok" ? `${l.clubs} clubs in its leagues (needs 8 or more)` : l.reason === "none" ? "no club in any league of the nation in this database (the exe's leagues cannot be filled with real clubs)" : l.reason === "nosquads" ? `${l.clubs} clubs in its leagues but only ${l.withPeople} with a squad of 11 or more people (needs 12): the game this database comes from did not play the nation` : `only ${l.clubs} clubs in its leagues (needs 8 or more)`}`);
-    const off = new Set((opts.leaguesOff ?? []).map(low)), offLabels = new Set(opts.compsOff ?? []), buf = Buffer.from(fs.readFileSync(opts.exe));
+    const off = new Set((opts.leaguesOff ?? []).map(low)), offLabels = new Set([...(opts.compsOff ?? []), ...shortOffLabels]), buf = Buffer.from(fs.readFileSync(opts.exe));
     const secs: { va: number; raw: number; size: number }[] = []; let base = 0;
     if (buf.length > 0x400 && buf.readUInt16LE(0) === 0x5a4d) {
       const pe = buf.readUInt32LE(0x3c);
@@ -898,7 +904,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     if (fit < ONOFF.length * 0.9) exeRes = { file: path.basename(opts.exe), off: 0, already: 0, skipped: ONOFF.length - fit, note: "this exe is not the CM0102 3.9.68 exe the switches were made for: it was not changed" };
     else {
       for (const [va, label, nat] of ONOFF) {
-        if (nat ? !off.has(low(nat)) : !offLabels.has(label)) continue;
+        if (!offLabels.has(label) && (!nat || !off.has(low(nat)))) continue;
         const o = at(va);
         if (o < 0 || (buf[o] !== 0x74 && buf[o] !== 0xeb)) { skipped++; report.push(`EXE: "${label}" not switched off (other bytes at its address)`); continue; }
         if (buf[o] === 0xeb) { already++; continue; }

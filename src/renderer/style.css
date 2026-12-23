@@ -293,3 +293,9 @@ nav .navgap{height:8px}
 .main-ask .row:last-child .grow { display: none; }
 
 .about a.link { color: var(--accent); text-decoration: none; } .about a.link:hover { text-decoration: underline; }
+
+/* the Adapt tables are plain tables (the "grid" class makes a CSS grid: the header row then no longer lines up with the rows) */
+table.adtable { width: 100%; table-layout: auto; }
+table.adtable td { vertical-align: middle; }
+/* the report of Adapt: long lines wrap inside the panel */
+pre.log { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; overflow-x: hidden; }

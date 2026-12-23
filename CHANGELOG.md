@@ -2,6 +2,10 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 5.0
+- **New option in the switch-off step (off by default): "Switch off a league that cannot be filled instead of adding empty clubs".** With an exe chosen, a league the exe needs (e.g. English Premier Division, 0 clubs in 1970; Spanish First, 16 of 20) is closed at its place in the Big On-Off Switch list instead of getting empty clubs. Only leagues that have such a place are closed (the 143 places; the Swedish second sections, for example, have none and are still filled). Untested in the game: the cups and promotions of that nation may be left without clubs. The report lists every closed league.
+- **Adapt screen: the table of nations lines up** (header and rows were two separate blocks because the table had the CSS class `grid`), and **the report under "Make The Files" wraps inside the panel** instead of running past its right edge.
+
 ## 4.9
 - **Australia is in the list of the switch-off step.** The exe has no switch for Australia (the Big On-Off Switch has none either), so before it could not be closed or hidden. It is now in the table with 0 switches: when it is ticked "Switch Off" its league is hidden on the start screen (CM 98/99 has Australian clubs but no squads in them, so it is ticked by default there). Saturn output unchanged.
 
