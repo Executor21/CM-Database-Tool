@@ -59,6 +59,7 @@ export function reslot(c: ReslotCtx): ReslotResult {
   const inSlot = new Set<number>(), plans: { nat: number; name: string; slots: { div: number; res: number; n: number }[]; lower: number; lowerWant: number }[] = [];
   // 1. the slots of every nation in the clean database
   const rDom = rc.length / CLUB;
+  const orphans: { nat: number; name: string; n: number }[] = [];
   for (let n = 0; n < rnName.length; n++) {
     const nm = rnName[n], key = low(nm);
     if (c.skip.has(key)) continue;
@@ -77,12 +78,28 @@ export function reslot(c: ReslotCtx): ReslotResult {
     for (const p of pairs.values()) {
       if (/^a (premier|lower) division$|^reserve$/i.test(rcName[p.div])) continue;   // the shared leagues of the small nations of the old game
       const od = outComp.get(keyOf(rcName[p.div])), or = p.res >= 0 ? outComp.get(keyOf(rcName[p.res])) : -1;
+      if (od === undefined && or === -1 && p.res < 0 && key === "japan") { orphans.push({ nat: on, name: rcName[p.div], n: p.n }); continue; }
       if (od === undefined || or === undefined) continue;
       slots.push({ div: od, res: or, n: Math.max(p.n, p.res < 0 ? need(rcName[p.div]) : 0) });
     }
     if (!slots.length) continue;
     plans.push({ nat: on, name: nm, slots, lower: lowerName ? outComp.get(keyOf(lowerName)) ?? -1 : -1, lowerWant: Math.min(lowerWant, LOWER_CAP) });
     for (const s of slots) { inSlot.add(s.div); if (s.res >= 0) inSlot.add(s.res); }
+  }
+  // leagues of the clean database that the output has no row for (Japanese U-18 Championship, Swedish Third Division ...): a spare row of the
+  // database (no key name, no clubs) takes the name and the nation, so that the nation keeps clubs outside its main leagues (the Emperor's Cup
+  // needs one club outside J1, J2, Administrative, University and Football League)
+  {
+    const rows = cc.length / COMP, busy = new Set<number>();
+    for (let r = 0; r < nOut; r++) for (const off of [87, 91, 96]) busy.add(cb.readInt32LE(r * CLUB + off));
+    const spare = (_nat: number) => { for (let r = rows - 1; r >= 0; r--) { if (busy.has(r) || inSlot.has(r)) continue; const nm = decodeText(cc, r * COMP + 4, 51); if (grp.has(low(nm)) || oldOf.has(low(nm))) continue; return r; } return -1; };
+    for (const o of orphans) {
+      const pl = plans.find(x => x.nat === o.nat); if (!pl) continue;
+      const r = spare(o.nat); if (r < 0) continue;
+      cc.fill(0, r * COMP + 4, r * COMP + 55); Buffer.from(o.name.slice(0, 50), "latin1").copy(cc, r * COMP + 4);
+      busy.add(r); inSlot.add(r); pl.slots.push({ div: r, res: -1, n: o.n });
+      report.push(`RESLOT ${pl.name}: row ${r} renamed "${o.name}" (the database has no row for it), ${o.n} clubs`);
+    }
   }
   function rcRowOf(od: number) { // the clean row of a comp (for the reputation order): same group
     const k = keyOf(decodeText(cc, od * COMP + 4, 51));
@@ -122,6 +139,37 @@ export function reslot(c: ReslotCtx): ReslotResult {
     if (p.lower >= 0) for (let k = left; k < p.lowerWant; k++) wantNew.push({ name: `${decodeText(cc, p.lower * COMP + 4, 51).trim()} Filler ${k + 1}`.slice(0, 50), nation: c.nationName[p.nat], div: p.lower, res: NONE });
     res.nations++;
     report.push(`RESLOT ${p.name}: ${used.size} clubs in ${p.slots.length} league places of the exe (${p.slots.map(s => decodeText(cc, s.div * COMP + 4, 51).trim() + (s.res >= 0 ? "/" + decodeText(cc, s.res * COMP + 4, 51).trim() : "") + " " + s.n).join(", ")}), ${mine.length - used.size} to the lower division`);
+  }
+  // 4. the cups and other competitions of a played nation belong to it, and so does their history: the maker's slot of the Irish Cup was the Swiss
+  // Cup (nation Switzerland, winners Swiss clubs); the game drops the clubs of nations that are not played, and a competition whose last winner is
+  // gone stops the game (nir_charity..cpp 203: the Northern Irish Charity Shield needs the winner of the Irish Cup)
+  {
+    const natOfComp = new Map<number, number>();
+    for (let r = 0; r < rcName.length; r++) {
+      const nn = rcc.readInt32LE(r * COMP + 93); if (nn < 0 || nn >= rnName.length) continue;
+      const on = outNation.get(low(rnName[nn])) ?? outNation.get(alias(rnName[nn])) ?? -1;
+      if (on < 0 || !slotNations.has(on)) continue;
+      const od = outComp.get(keyOf(rcName[r])); if (od === undefined) continue;
+      natOfComp.set(od, on);
+    }
+    for (const p of plans) for (const s of p.slots) { natOfComp.set(s.div, p.nat); if (s.res >= 0) natOfComp.set(s.res, p.nat); }
+    for (const [od, on] of natOfComp) { cc.writeInt32LE(on, od * COMP + 93); cc.writeInt32LE(nb.readInt32LE(on * NATION + 113), od * COMP + 89); }
+    const best = new Map<number, number[]>();
+    for (const on of slotNations) { const l: number[] = []; for (let r = 0; r < nOut; r++) if (cb.readInt32LE(r * CLUB + 83) === on && cb.readInt32LE(r * CLUB + 87) >= 0) l.push(r); l.sort((a, b) => rep(cb, b) - rep(cb, a) || a - b); best.set(on, l.slice(0, 8)); }
+    const h = F["club_comp_history.dat"]; let fixed = 0;
+    for (let i = 0; i + 26 <= h.length; i += 26) {
+      const on = natOfComp.get(h.readInt32LE(i + 4)); if (on === undefined) continue;
+      const pool = best.get(on) ?? []; if (!pool.length) continue;
+      const year = h.readUInt16LE(i + 8);
+      [10, 14, 18].forEach((off, k) => {
+        const w = h.readInt32LE(i + off), ok = w >= 0 && w < nOut && cb.readInt32LE(w * CLUB + 83) === on;
+        if (ok || (w < 0 && k === 2)) return;
+        if (w < 0 && year < 1900) return;
+        h.writeInt32LE(pool[(year + k * 3) % pool.length], i + off); fixed++;
+      });
+    }
+    changed.add("club_comp_history.dat");
+    report.push(`RESLOT: ${natOfComp.size} competitions of played nations got their nation back, ${fixed} winners of their history belonged to other nations or to nobody and were replaced by the nation's strongest clubs`);
   }
   changed.add("club.dat"); changed.add("club_comp.dat");
   if (wantNew.length) {
