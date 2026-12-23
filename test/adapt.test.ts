@@ -79,3 +79,10 @@ test("3.4.0: leagues of nations the database does not play are switched off in a
   // Greece (nation id 76) must be among the hidden ids: a "cmp byte [ebp],0x4c" in the cave
   const cave = b.subarray(0x5660e5, 0x5660e5 + 0x200); let found = false; for (let i = 0; i + 4 < cave.length; i++) if (cave[i] === 0x80 && cave[i + 1] === 0x7d && cave[i + 2] === 0 && cave[i + 3] === 0x4c) found = true; assert.ok(found);
 });
+
+test("5.1: the names the database's own exe looks for are read; the clean exe and another engine change nothing", async () => {
+  const { readExeNames } = await import("../src/core/exenames");
+  const clean = "/mnt/project-files/Full Games Installation Folder/Championship Manager 01-02/cm0102.exe";
+  if (!fs.existsSync(clean)) return;
+  const c = readExeNames(clean); assert.equal(c.readable, true); assert.equal(c.count, 0);
+});

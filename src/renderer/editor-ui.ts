@@ -1088,7 +1088,7 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "5.0")))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "5.1")))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
     h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database.")),
@@ -2016,6 +2016,7 @@ function viewAdapt(m: HTMLElement) {
     h("div", { class: "grid stats" }, stat(p.keys, T("ονόματα που ψάχνει ο exe", "names the exe looks for")), stat(p.missing, T("λείπουν", "missing"), p.missing ? "warn" : "ok"),
       stat(p.counts.add, T("νέες άδειες εγγραφές", "new empty rows")), stat(p.counts.rename, T("μετονομασίες ίδιων πραγμάτων", "renames of the same thing")),
       stat(p.counts.filler, T("σύλλογοι (άδειοι)", "clubs (empty ones)")), stat(p.counts.cannot, T("δεν γίνονται εδώ", "cannot be done here"), p.counts.cannot ? "warn" : "")),
+    p.dbExe && h("div", { class: "msg ok" }, T(`✔ Βρέθηκε ο exe της βάσης (${p.dbExe.file.split(/[\\/]/).pop()}): άλλαξε ${p.dbExe.changed} ονόματα και ${p.dbExe.matched} από τα ${p.dbExe.checked} που λείπουν αντιστοιχίστηκαν ακριβώς με βάση αυτόν (πρώτα αυτά, μετά οι εικασίες).`, `✔ The database's own exe was found (${p.dbExe.file.split(/[\\/]/).pop()}): it changed ${p.dbExe.changed} names, and ${p.dbExe.matched} of the ${p.dbExe.checked} missing ones were matched exactly with it (these first, guesses after).`)),
     p.blockers.length > 0 && h("div", { class: "msg bad" }, "⚠ " + p.blockers.join("; ")),
     p.missing === 0 && h("div", { class: "msg ok" }, T("✔ Δεν λείπει κανένα όνομα: η βάση ταιριάζει ήδη με τον exe. Μπορεί να χρειάζονται μόνο τα αρχεία κειμένου.", "✔ No name is missing: the database already fits the exe. Maybe only the text files are needed.")),
     p.missing > 150 && h("div", { class: "msg warn" }, T("Πολλά ονόματα λείπουν: πιθανόν η βάση φτιάχτηκε για δικό της exe (π.χ. Saturn, ρετρό βάσεις). Η προσαρμογή τη φέρνει στα ονόματα του απλού CM0102, όχι στον δικό της exe.", "Many names are missing: the database was probably made for an exe of its own (e.g. Saturn, retro databases). This brings it to the names of the plain CM0102, not to its own exe.")),
@@ -2059,7 +2060,7 @@ function viewAdapt(m: HTMLElement) {
     h("div", { class: "row" }, h("button", { class: "btn primary", disabled: !a.out || p.blockers.length > 0, onclick: async () => {
       a.err = ""; a.res = null;
       const choices: Record<string, boolean> = {}; for (const it of p.items) choices[it.id] = on(it);
-      try { a.res = await core("adaptApply", T("Δημιουργία αρχείων… (τα μεγάλα αρχεία θέλουν λίγο)", "Making the files… (the big files take a moment)"), a.src, a.out, choices, { gameData: a.game || undefined, full: a.full, text: a.text && p.text.length > 0, moveClubs: a.move, exe: a.exe || undefined, hideLeagues: a.hide, offShort: a.offShort, leaguesOff: a.exe ? lg.filter(lgOn).map(l => l.nation) : undefined, compsOff: a.exe ? gl.filter(glOn).map(g => g.label) : undefined }); } catch (e: any) { a.err = e.message; }
+      try { a.res = await core("adaptApply", T("Δημιουργία αρχείων… (τα μεγάλα αρχεία θέλουν λίγο)", "Making the files… (the big files take a moment)"), a.src, a.out, choices, { gameData: a.game || undefined, dbExe: p.dbExe ? p.dbExe.file : undefined, full: a.full, text: a.text && p.text.length > 0, moveClubs: a.move, exe: a.exe || undefined, hideLeagues: a.hide, offShort: a.offShort, leaguesOff: a.exe ? lg.filter(lgOn).map(l => l.nation) : undefined, compsOff: a.exe ? gl.filter(glOn).map(g => g.label) : undefined }); } catch (e: any) { a.err = e.message; }
       render();
     } }, T("Δημιουργία αρχείων", "Make The Files")))));
   const r = a.res;
