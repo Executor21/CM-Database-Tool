@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 5.2
+- **English leagues of old databases: `eng_prm..cpp 84`, `eng_first..cpp 80`, `eng_second..cpp 81` (found in Tasos's 70-71 tests with 5.1).** The game drops "weak" English clubs (reputation 500 or less) from its club table when it starts (`database_trim_club_table`, `is_weak_english_club`). The empty filler clubs of 4.7 copied the row of a small non-league club, so every English filler vanished and the Premier (20 fillers), First and Second (2 each) were short again. English fillers now get reputation 1000.
+
 ## 5.1
 - **Adapt reads the names from the database's own exe.** When the exe of the database (Saturn, the 1965-1985 retro databases) is in the Data folder, its parent or the parent's parent, the Adapt screen reads which name each place of that exe looks for (the places of cm0102.exe 3.9.68 that point at the key names; only text is read, no code is copied or changed). A missing name that the maker's exe looks for under another spelling ("German First Division" -> "German Bundesliga", Russia -> USSR) is matched exactly with the row of that spelling, before any word-alike guess. The screen shows which exe was found and how many names were matched with it. Check on the CM0102 database: a league whose row has no clubs where the CM0102 database has some (the maker used that place for a cup or for a league of another nation) is not renamed; a very different club count is renamed but marked "check". Results: 70-71 renames 124 -> 366 and new empty rows 277 -> 39; Saturn v9 renames 279 -> 424 and new empty rows 196 -> 51 (the output has 0 missing names in both). Without the database's exe (or an exe of another engine, e.g. CM 99/00) the result is exactly the same as in 5.0. Not tested in the game.
 

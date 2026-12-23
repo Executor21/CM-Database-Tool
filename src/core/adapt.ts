@@ -740,6 +740,9 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       const first = F["club.dat"].length / CLUB;
       const c = addNewClubs(wantNew);
       for (let k = 0; k < c; k++) { const o = (first + k) * CLUB; F["club.dat"].writeInt32LE(wantNew[k].div, o + 87); F["club.dat"].writeInt32LE(wantNew[k].div, o + 91); }
+      // the game drops the "weak" English clubs (reputation 500 or less) from its club table (database_trim_club_table, is_weak_english_club): a filler
+      // copied from a small non-league club would vanish and the English league would stay short (eng_prm..cpp 84, eng_first..cpp 80, eng_second..cpp 81)
+      for (let k = 0; k < c; k++) { const o = (first + k) * CLUB; if (low(wantNew[k].nation) === "england" && F["club.dat"].readInt16LE(o + 128) <= 1000) F["club.dat"].writeInt16LE(1000, o + 128); }
       for (const w of wantNew.slice(0, c)) report.push(`FILLED "${decodeText(cc, w.div * COMP + 4, 51)}" with a new empty club "${w.name}" (${w.nation}): the exe's league needs more clubs`);
     }
   }
