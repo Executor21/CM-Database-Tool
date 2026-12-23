@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.8
+- **Hiding the switched-off leagues on the start screen used the wrong nation ids** (found in Tasos's 98/99 report: "10 leagues hidden (nation ids 48, 69, 76 ...)"). The ids were those of the CM0102 database; the start screen compares the ids of the loaded database, and CM 98/99, 99/00 and 70-71 number the nations differently (Croatia is 47 there, 48 in CM0102), so other nations were hidden or none. The patch now uses the database's own ids (Holland / Netherlands either name). The switch-off of the competitions was right (same 143 places as the Big On-Off Switch of JLCollection).
+
 ## 4.7
 - **Saturn, 99/00, 00/01 and the 1989-1998 databases give exactly the same Adapt result as 4.0 again** (checked byte for byte on Saturn v1-v9 and four more databases). 4.3 to 4.5 had applied the changes made for the old 1965-1980 databases (same-row competition match, 56 empty nation clubs that moved the national-team ids, winners history, MLS name swap, Brazilian state fill and aliases) to every database; that is the likely cause of `database..cpp 1583` on 99/00 (a staff member whose club id no longer matched). These steps now run only for an old database (fewer than half of its competition names are CM0102 names).
 - **Old databases (70-71): every league the exe fills is filled.** The exe's own leagues (English Premier Division, Danish Premier, Swedish First and Second sections, Italian C1/C2, Scottish Premier, Portuguese Second B, German and Russian divisions ...) are empty in 1970 because the real clubs sit in leagues with other names; an empty league stopped the new game (`eng_prm..cpp 84`, `den_prm..cpp 87`, `swe_first..cpp 81`, `ita_ser_c1a..cpp 80`, `por_prm..cpp 76` ...). They now get free clubs of the nation, else new empty clubs, up to the CM0102 size, also for nations that have no switch-off patch (Germany, Russia, Croatia), so their nation awards have leagues to read.

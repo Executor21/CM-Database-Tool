@@ -911,7 +911,8 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
         const nb = F["nation.dat"] ?? rd(dir, "nation.dat"), ref = refNations(opts.gameData), idByName = new Map<string, number>();
         for (let i = 0; i + NATION <= nb.length; i += NATION) idByName.set(low(decodeText(nb, i + 4, 51)), nb.readInt32LE(i));
         const ids: number[] = [];
-        for (const nm of off) { const r = ref.get(nm); const id = r ? r.readInt32LE(0) : idByName.get(nm); if (id !== undefined && id >= 0 && id < 256 && !ids.includes(id)) ids.push(id); }
+        // the id is the DATABASE's own nation id (the start screen compares the ids of the loaded nation rows): CM 98/99 has Croatia at 47, the CM0102 database at 48
+        for (const nm of off) { const r = ref.get(nm); const alias = nm === "holland" ? "netherlands" : nm === "netherlands" ? "holland" : nm; const id = idByName.get(nm) ?? idByName.get(alias) ?? (r ? r.readInt32LE(0) : undefined); if (id !== undefined && id >= 0 && id < 256 && !ids.includes(id)) ids.push(id); }
         const SITE = 0x81d767, CAVE = 0x9660e5, BACK = 0x81d76d, SKIP = 0x81db7e;
         const so = at(SITE), coff = at(CAVE);
         const orig = [0x0f, 0x84, 0x11, 0x04, 0x00, 0x00];
