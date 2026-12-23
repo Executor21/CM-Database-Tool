@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.6
+- **Import ranges widened to the game's real values** (the clean database has them; before, such rows stopped the import): player home, current and world reputation 0 and -1 (were 1 to 200), squad numbers up to 99 (were 50), non-player ability, current and world reputation -1. Same rule as CM Database Builder 1.1. A 0 or 77 is no longer "fixed" by the auto-fix.
+
 ## 4.5
 - **Greek leagues on CM 70-71 (`gre_second..cpp 80`, `gre_cup..cpp 802`).** "Greek Beta Ethniki" (the second division, same row as "Greek National B Division" in the CM0102 database) was not recognised, so the exe's Greek Second Division stayed an empty row. Competitions in the same row and of the same nation and kind (league or cup) are now matched whatever the words (also the Portuguese and Irish leagues, the Brazilian national divisions, the English Associate Members' Cup).
 - Not found yet: `comp_stats..cpp 1664` with every European, Asian and North American nation selected (checked: European cups, history winners, nation clubs, national teams are all in place in the Adapt output).

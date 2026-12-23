@@ -212,10 +212,10 @@ test("auto-fix repairs incomplete rows of new people and reports what it did", a
   assert.equal(bad.ok, false);
   const good = await importFile(d, "players", f, { ...opt, autoFix: true }, true);
   assert.ok(good.applied && good.verified, good.errors.join("\n"));
-  assert.ok(good.fixes.some(x => x.what.startsWith("home_rep") && x.count === 2));
+  assert.ok(!good.fixes.some(x => x.what.startsWith("home_rep")));      // 4.6: reputation 0 and squad number 77 are real game values, not fixed
   const db = new Database(d);
   const a = buildRows(db, "players").find(x => x.second_name === "Fixer")!;
-  assert.equal(a.dob, "1985-01-01"); assert.equal(a.home_rep, 1); assert.equal(a.world_rep, 1); assert.equal(a.squad_number, 0); assert.ok(a.nation1);
+  assert.equal(a.dob, "1985-01-01"); assert.equal(a.home_rep, 0); assert.equal(a.world_rep, 0); assert.equal(a.squad_number, 77); assert.ok(a.nation1);
   const b = buildRows(db, "players").find(x => x.common_name === "Solo")!;
   assert.equal(b.first_name, ""); assert.equal(b.nation1, "England");
 });

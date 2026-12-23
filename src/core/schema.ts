@@ -222,21 +222,21 @@ export const STAFF_FIELDS: Field[] = [
   ...HIDDEN.map((n: string, i: number) => F(n, "s", "B", S_HIDDEN + i, 0, 20))
 ];
 export const PLAYER_FIELDS: Field[] = [
-  F("squad_number", "p", "b", P_SQUADNO, 0, 50),
+  F("squad_number", "p", "b", P_SQUADNO, 0, 99),
   F("ca", "p", "h", P_CA, 0, 200),
   F("pa", "p", "h", P_PA, -2, 200),
-  F("home_rep", "p", "h", P_HOME, 1, 200),
-  F("current_rep", "p", "h", P_CUR, 1, 200),
-  F("world_rep", "p", "h", P_WORLD, 1, 200),
+  F("home_rep", "p", "h", P_HOME, -1, 200),
+  F("current_rep", "p", "h", P_CUR, -1, 200),
+  F("world_rep", "p", "h", P_WORLD, -1, 200),
   ...POSITIONS.map(([n, o]: [string, number]) => F(n, "p", "B", o, 0, 20)),
   ...ATTRS.map(([n, o]: [string, number]) => F(n, "p", "B", o, 0, 20))
 ];
 export const NONPLAYER_FIELDS: Field[] = [
-  F("ca", "n", "h", NP_CA, 0, 200),
+  F("ca", "n", "h", NP_CA, -1, 200),
   F("pa", "n", "h", NP_PA, -2, 200),
   F("home_rep", "n", "h", NP_HOME, 0, 200),
-  F("current_rep", "n", "h", NP_CUR, 0, 200),
-  F("world_rep", "n", "h", NP_WORLD, 0, 200),
+  F("current_rep", "n", "h", NP_CUR, -1, 200),
+  F("world_rep", "n", "h", NP_WORLD, -1, 200),
   ...NP_ATTR_NAMES.map((n: string, i: number) => F(n, "n", "B", NP_ATTR0 + i, 0, 20)),
   ...NP_PREF_NAMES.map((n: string, i: number) => F(n, "n", "i", NP_PREF0 + 4 * i, -2e9, 2e9)),
   F("formation_preferred", "n", "b", NP_FORMATION, -1, 127)
