@@ -29,6 +29,8 @@ export interface ReslotCtx {
   addNewClubs: (list: { name: string; nation?: string }[]) => number;
   /** nations that keep the earlier steps of Adapt (Brazil: state leagues, USA: the twelve MLS clubs, Japan keeps its shared-league logic) */
   skip: Set<string>;
+  /** the database folder (stadium.dat and city.dat: where a club plays) */
+  dir?: string;
 }
 export interface ReslotResult { nations: number; assigned: number; fillers: number; cleared: number }
 
@@ -182,6 +184,34 @@ export function reslot(c: ReslotCtx): ReslotResult {
     }
     res.fillers = added;
     report.push(`RESLOT: ${added} new empty clubs fill the places that the real clubs of the database could not`);
+  }
+  // 5. the Leinster Senior Cup (ire_leinster_cup..cpp 157): it takes 4 clubs of the Leinster Senior League and EXACTLY the Premier and First
+  // Division clubs that play in Leinster (the stadium's city: Dublin..., Bray, Longford, Dundalk, Drogheda, Athlone, Kilkenny); the clean database has
+  // 12 of them for the 16 places (4 + 12): with more the game writes past its table, with fewer the places stay empty. Clubs change place with
+  // clubs of the Leinster Senior League until it is 12.
+  if (c.dir && fs.existsSync(path.join(c.dir, "stadium.dat")) && fs.existsSync(path.join(c.dir, "city.dat"))) {
+    const st = fs.readFileSync(path.join(c.dir, "stadium.dat")), ct = fs.readFileSync(path.join(c.dir, "city.dat"));
+    const prem = outComp.get(keyOf("Irish Premier Division")), first = outComp.get(keyOf("Irish First Division")), lg = outComp.get(keyOf("Irish Leinster Senior League"));
+    const ire = outNation.get("republic of ireland");
+    if (prem !== undefined && first !== undefined && lg !== undefined && ire !== undefined) {
+      const inLeinster = (r: number) => { const sid = cb.readInt32LE(r * CLUB + 0x69); if (sid < 0 || (sid + 1) * 78 > st.length) return false; const ci = st.readInt32LE(sid * 78 + 0x38); if (ci < 0 || (ci + 1) * 56 > ct.length) return false; const n = decodeText(ct, ci * 56 + 4, 51).trim(); return /^Dubl/.test(n) || ["Bray", "Longford", "Dundalk", "Drogheda", "Athlone", "Kilkenny"].includes(n); };
+      const top: number[] = [], lgc: number[] = [], n2 = cb.length / CLUB;
+      for (let r = 0; r < n2; r++) { if (cb.readInt32LE(r * CLUB + 83) !== ire) continue; const d = cb.readInt32LE(r * CLUB + 87); if (d === prem || d === first) top.push(r); else if (d === lg) lgc.push(r); }
+      const swap = (a: number, b: number) => { for (const off of [87, 91, 96]) { const t = cb.readInt32LE(a * CLUB + off); cb.writeInt32LE(cb.readInt32LE(b * CLUB + off), a * CLUB + off); cb.writeInt32LE(t, b * CLUB + off); } };
+      let swapped = 0;
+      const count = () => top.filter(inLeinster).length;
+      while (count() > 12) {
+        const x = top.filter(inLeinster).sort((a, b) => rep(cb, a) - rep(cb, b))[0], y = lgc.filter(r => !inLeinster(r)).sort((a, b) => rep(cb, b) - rep(cb, a))[0];
+        if (x === undefined || y === undefined) break;
+        swap(x, y); top.splice(top.indexOf(x), 1, y); lgc.splice(lgc.indexOf(y), 1, x); swapped++;
+      }
+      while (count() < 12) {
+        const x = top.filter(r => !inLeinster(r)).sort((a, b) => rep(cb, a) - rep(cb, b))[0], y = lgc.filter(inLeinster).sort((a, b) => rep(cb, b) - rep(cb, a))[0];
+        if (x === undefined || y === undefined) break;
+        swap(x, y); top.splice(top.indexOf(x), 1, y); lgc.splice(lgc.indexOf(y), 1, x); swapped++;
+      }
+      report.push(`RESLOT Republic of Ireland: ${count()} Premier and First Division clubs play in Leinster (the Leinster Senior Cup needs exactly 12), ${swapped} clubs changed place with the Leinster Senior League`);
+    }
   }
   return res;
 }

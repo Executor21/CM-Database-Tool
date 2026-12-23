@@ -727,7 +727,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   // old databases: the clubs go into the league places of the clean exe by nation (reslot.ts); the maker's league slots are not the exe's
   if (plan.retro && opts.reslot !== false && opts.gameData) {
     const offN2 = new Set((opts.exe ? leaguesOff : []).map(low)), pl = new Map(plan.leagues.map(l => [low(l.nation), l]));
-    const r = reslot({ F, gameData: opts.gameData, report, changed, nationName, addNewClubs, skip: new Set(["brazil", "usa", "united states"]),
+    const r = reslot({ F, gameData: opts.gameData, report, changed, nationName, addNewClubs, dir, skip: new Set(["brazil", "usa", "united states"]),
       playable: n => { const l = pl.get(low(n)); return !!l && (l.playable || l.reason === "nosquads") && !offN2.has(low(n)); } });
     report.push(`RESLOT done: ${r.nations} nations, ${r.assigned} clubs placed, ${r.fillers} new clubs, ${r.cleared} clubs left slots of other nations`);
   }

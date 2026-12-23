@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.0
+- **Republic of Ireland: the Leinster Senior Cup (`ire_leinster_cup..cpp 157`).** The cup takes 4 clubs of the Leinster Senior League and EXACTLY the Premier and First Division clubs that play in Leinster (the stadium's city: Dublin, Bray, Longford, Dundalk, Drogheda, Athlone, Kilkenny); the clean database has 12 for the 16 places. The 70-71 clubs gave 13 (the 13th is written past the table of the game), so the clubs now change place with clubs of the Leinster Senior League until there are exactly 12 (report line `RESLOT Republic of Ireland: ...`).
+
 ## 5.9
 - **Old databases: the cups of a played nation get their nation and their history back.** The maker's places of the Irish Cup (Swiss Cup), the Irish Senior Challenge Cup (Austrian Cup) and others kept the old nation and the old winners (Swiss and Austrian clubs). The game drops the clubs of nations that are not played, so the "last winner" of the competition was gone: `nir_charity..cpp 203` (Northern Irish Charity Shield needs the winner of the Irish Cup) and probably the silent stop of the Republic of Ireland. Now every competition of a played nation (leagues, groups, cups) takes the nation and continent of the clean database, and the winners, runners-up and third places of its history that belong to other nations (or to nobody) are replaced by the nation's strongest clubs.
 - **Japan keeps clubs outside its five leagues.** The Emperor's Cup needs one club outside J1, J2, Administrative, University and Football League (`jap_emp_cup..cpp 376` and 71); the database has no row for the "Japanese U-18 Championship", so a spare row without a key name takes the name and its 10 clubs.
