@@ -14,13 +14,14 @@ import { Database, readJournal } from "./database";
 import { staffRow } from "./rows";
 import * as S from "./schema";
 import { u21Problems, reserveShortProblems, divNoNationProblems, squadTwice, dedupeSquads, fixU21, fixReserveShort, fixDivNoNation, U21_FIRST_YEAR, FILL_TO, NO_VIRTUAL_ABOVE } from "./fixers";
+import { zoneProblems, fixZones, irishProblems, fixShortDivisions } from "./fixers3";
 import { fixClubNation, fixNoPlace, fixDobRange, fixSetupSkipped, skippedSetupLines } from "./fixers2";
 import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, addRecord, orphanRecords, ALL_JOBS, nameIndexProblems } from "./editor";
 
 /** stop: the game can stop with an error (or a new game cannot start); warn: the game plays but not as you expect; info: tidy-up */
 export type Level = "stop" | "warn" | "info";
 export interface Check { id: string; title: string; count: number; examples: string[]; fix: string | null; info: string; level: Level }
-const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", game_keys_exe: "info", division_size: "stop", division_size_exe: "warn", setup_stop: "stop", squad_twice: "stop", u21_short: "warn", reserve_short: "warn", div_no_nation: "warn",
+const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", game_keys_exe: "info", division_size: "stop", division_size_exe: "warn", setup_stop: "stop", squad_twice: "stop", u21_short: "warn", reserve_short: "warn", div_no_nation: "warn", zone_nations: "stop", zone_nations_exe: "warn", irish_size: "stop",
   setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", dob_range: "warn", derived: "warn", club_same_name: "info", euro_cfg: "warn",
   hist_orphan: "info", hist_year: "info", hist_noclub: "info", duplicates: "info", orphans: "info" };
 const MAX_EX = 25;
@@ -195,7 +196,7 @@ function collect(dir: string, target: Target = "auto") {
   add("game_code_names", "Names the game's code looks for (no box at the start)", codeNameProblems(haveNames), null,
     "17 records that the game's code finds by their long name (Godoy Cruz, Elgin City, Peterhead, C.P. Mérida, the four Northern Irish Groups, the Turkish writers' cup, two Belgian awards, five colours). The game starts without them and shows no box, but the code that uses them can fail, and Bosman Edition refuses a delete or rename of such a record. Many community databases lack some of them.");
   const ownExe = exeSlots !== null;
-  add(ownExe ? "division_size_exe" : "division_size", "Divisions with fewer clubs than the game needs", g.short, null, ownExe
+  add(ownExe ? "division_size_exe" : "division_size", "Divisions with fewer clubs than the game needs", g.short, "Move in free clubs of the same nation", ownExe
     ? `Some leagues of the original cm0102.exe 3.9.68 are made for a fixed number of clubs. This database comes with its own exe (${exeNames}), which can have other league sizes, so this is only a warning: if a new game stops with an error, move clubs into the division.` :
     "Some leagues are made for a fixed number of clubs (Greek National A Division 14, English Premier Division 20...). A new game stops with an error when the division has fewer. Move clubs into it.");
   // what else stops the game, from its code (faults F001/F002, F117, F118 of the CM 01/02 Bosman Edition register)
@@ -224,6 +225,12 @@ function collect(dir: string, target: Target = "auto") {
   const dn = divNoNationProblems(db, dir);
   add("div_no_nation", "Clubs in a division that have no nation", dn.map(p => `${p.name} (${p.division})${p.players ? `, ${p.players} people` : ""}${p.nation >= 0 ? ` → ${db.nations[p.nation]}` : " (its division has no nation either)"}`), "Give them the nation of their division (or of most of their people)",
     "The game takes everybody out of a club with no nation at the load, and it cannot top the club up with virtual players (0x90db33), so a fixture with it can stop with \"virtual_staff..cpp 195\" (Bosman Edition faults F084, F085). The fix gives the club the nation of its division (club competition record, offset 93).");
+  // 4.1: limits read from the Rust port of cm0102.exe (nations per continent for the qualifiers, Irish league sizes)
+  const zp = zoneProblems(db, dir);
+  add(ownExe ? "zone_nations_exe" : "zone_nations", "Continents with fewer nations than the qualifiers need", zp, "Give the nations without a continent their continent back",
+    "The World Cup and European Championship qualifiers collect the nations of a continent and stop with an error box when there are too few (Africa 50, Asia 44, Oceania 10 without New Caledonia and Papua New Guinea, Europe 51; North and Central America 25 Caribbean + 10 others): wc_african_cup..cpp 85 and the like. Old databases keep some nations as empty rows with no continent (Angola, Eritrea... in 1970/71). The fix gives the ones the clean CM0102 database knows their continent and the fields that go with it. Read from the code of the Rust port of cm0102.exe, not tried in the game by us." + (ownExe ? ` This database comes with its own exe (${exeNames}), which can count differently, so this is only a warning.` : ""));
+  add("irish_size", "Irish leagues with a size the game cannot build", irishProblems(db), null,
+    "The Irish Premier Division is built only with 10 or 12 clubs and the Irish First Division only with 9 to 12 (ire_prm, ire_first in the Rust port). Move clubs between the divisions. Read from code, not tried in the game by us.");
   // euro.cfg: the European competitions' set-up, read by the game from the Data folder. Every database ships its own
   // (1984/85 stops at "Initialising game data" without the right one). Bosman Edition keeps one in its game Data folder.
   add("euro_cfg", "No euro.cfg in the database folder", game === "bosman" || fs.existsSync(path.join(dir, "euro.cfg")) ? [] : ["euro.cfg is missing next to index.dat"], null,
@@ -282,6 +289,8 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
   if (want.has("dob_range")) { done.birth_dates = fixDobRange(db); }
   if (want.has("setup_warn")) { done.setup_skipped = fixSetupSkipped(db, dir); }
   if (want.has("derived") || want.has("squad_twice") || want.has("div_no_nation") || want.has("club_no_nation") || want.has("no_place")) { const r = db.repairDerived(); done.recounted = r.rosters + r.names + r.nations; }
+  if (want.has("division_size") || want.has("division_size_exe")) { const r = fixShortDivisions(db, dir); done.divisions_filled = r.filled; if (r.left) done.clubs_still_missing = r.left; }
+  if (want.has("zone_nations") || want.has("zone_nations_exe")) { const r = fixZones(db, dir); done.nations_activated = r.activated; }
   if (want.has("u21_short")) { const r = fixU21(db); done.youths_u21 = r.added; }
   if (want.has("reserve_short")) { const r = fixReserveShort(db); done.youths_reserve = r.added; }
   if (want.has("setup_stop")) {
@@ -302,6 +311,6 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
   trace("fix: saved, checking again");
   const after = collect(dir, target).checks;
   trace("fix: done");
-  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "div_no_nation", "club_no_nation", "no_place", "setup_warn", "dob_range"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
+  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "division_size", "division_size_exe", "zone_nations", "zone_nations_exe", "div_no_nation", "club_no_nation", "no_place", "setup_warn", "dob_range"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
   return { backup, done, checks: after };
 }

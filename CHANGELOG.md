@@ -2,6 +2,15 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.1
+- **Limits of the game's own code in Check (read from the Rust port of cm0102.exe, `CM Limits/CM0102 Data Limits From Rust Code.md`; code-read only, not tried in the game by us).**
+  - New check **Continents with fewer nations than the qualifiers need**: Africa 50, Asia 44, Oceania 10 (without New Caledonia and Papua New Guinea), Europe 51, North and Central America 25 Caribbean + 10 others (`wc_african_cup..cpp 85` and the like). Fix: nations an old database keeps without a continent get their continent and the fields that go with it from the clean CM0102 database (e.g. CM 70/71: 34 nations). With a database's own exe it is only a warning.
+  - New check **Irish leagues with a size the game cannot build** (Premier 10 or 12 clubs, First 9 to 12).
+  - **Divisions with fewer clubs than the game needs** now has a fix: clubs of the same nation that play in no division and have no people move in. What cannot be filled that way stays listed (Adapt adds empty clubs).
+  - More league sizes known: Belgian Third A/B 16, Italian Serie C2 A/B/C 18, Swedish Second North 12, Portuguese Second B North/Central/South 20, Turkish Second B groups 10. Adapt uses the same table (its output on six databases is unchanged).
+- Already covered by older checks: ages 14-50 / staff 29-75, a player twice in a squad, places per club, big-nation U21 under 15 players, clubs without a nation.
+- Not built: the 16 human manager slots at the end of the staff list (could not be verified in the clean database).
+
 ## 4.0
 - First release under the number 4.0 (the work of 3.9 to 3.13 below: Saturn v4 to v9 fixes for `comp_stats..cpp 1664`, fill of leagues up to the CM0102 club counts, Australia back in Oceania, Adapt and Fix changes).
 
