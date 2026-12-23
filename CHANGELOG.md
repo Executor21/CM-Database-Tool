@@ -2,6 +2,20 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.1
+- **Load checks (new file `src/core/loadchecks.ts`, shared with the CM Database Builder).** Thirteen new entries in Check, made from the guide "What CM0102 Checks When It Loads A Database" (section 12). They work on ANY database (the reference lists are in `loaddata.ts`, made from the clean CM0102 database) and every check returns plain lines, so the Builder can run the same functions before it saves (`LOAD_CHECKS_BEFORE_SAVE`).
+  - `hist_key` (stop, with Fix): European Champions Cup, Asian Cup Winners' Cup, Asian Club Championship, Copa Libertadores and CONCACAF Champions Cup need a last winner (a club with a nation) in the history (`world_club_cup..cpp 209`, `asia_super_cup..cpp 209`, `uefa_seeding..cpp 861`, `comp_stats..cpp 1664`). The Fix adds the row the same way Adapt's HISTORY step does. `hist_more` (info, with Fix): other competitions the clean database has a history for and this one has none.
+  - `euro_cfg_clubs` (info): lines under a `*Nation` header that are no club of that nation. (`euro_cfg_names` already finds headers that match two nations or none.)
+  - `nat_teams` (stop): nat_club.dat must hold 2 teams per nation (senior, then under-21) in the order of nation.dat.
+  - `nation_no_clubs` (warn): a nation with a continent and competitions but no club (Croatia, Russia in the 70-71 database).
+  - `coach_slots` (stop, Fix = recount club lists): a coach that is not in the club's 5 coach places (`Database.cpp 1583`).
+  - `bra_states` (stop): Brazilian state leagues with fewer clubs (reserve division) than the clean database has. `mls_clubs` (stop): the twelve MLS clubs by name, in the American Major League, no other club in it. `japan_cup` (stop; the "no club outside the five leagues" line only warns): Administrative Division 47, University League 2, Football League 3.
+  - `size_open` (info): Spanish Second Division B groups and the Norwegian First Division differ from the clean database (the code and the clean database disagree on their size). `eng_rep` (warn, with Fix = reputation 1000): English league clubs of reputation 500 or less (dropped in the small database). `neutral_ref` (info): a continent with fewer than three nations. `lang_names` (info): the database's own names work only with the game in English. `date_note` (info): `Date..cpp 114 / 121` has no known cause, shown when the database comes with its own exe.
+  - With a database that comes with its own exe the checks that depend on the original exe are warnings, like `division_size_exe`.
+  - Not built: the cup pools (needs one table per cup), the host-country table (it only holds nation keys, which `game_keys` checks), squads of 15 after the virtual top-up (`u21_short`, `reserve_short`, `club_no_nation`, `div_no_nation` already hold it).
+  - Tried on the clean database (nothing found except 5 euro.cfg lines that the clean database itself has) and on 42 databases. Read from the Rust port, not tried in the game by us. Adapt is unchanged (same output as 6.0).
+- Known, not looked into: the Republic of Ireland on the 70-71 database still ends in a silent crash with 6.0.
+
 ## 6.0
 - **Republic of Ireland: the Leinster Senior Cup (`ire_leinster_cup..cpp 157`).** The cup takes 4 clubs of the Leinster Senior League and EXACTLY the Premier and First Division clubs that play in Leinster (the stadium's city: Dublin, Bray, Longford, Dundalk, Drogheda, Athlone, Kilkenny); the clean database has 12 for the 16 places. The 70-71 clubs gave 13 (the 13th is written past the table of the game), so the clubs now change place with clubs of the Leinster Senior League until there are exactly 12 (report line `RESLOT Republic of Ireland: ...`).
 

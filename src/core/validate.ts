@@ -17,6 +17,7 @@ import * as S from "./schema";
 import { u21Problems, reserveShortProblems, divNoNationProblems, squadTwice, dedupeSquads, fixU21, fixReserveShort, fixDivNoNation, U21_FIRST_YEAR, FILL_TO, NO_VIRTUAL_ABOVE } from "./fixers";
 import { zoneProblems, fixZones, irishProblems, fixShortDivisions } from "./fixers3";
 import { fixClubNation, fixNoPlace, fixDobRange, fixSetupSkipped, skippedSetupLines } from "./fixers2";
+import { loadChecks, fixHistoryWinners, fixEnglishRep } from "./loadchecks";
 import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, addRecord, orphanRecords, ALL_JOBS, nameIndexProblems } from "./editor";
 
 /** stop: the game can stop with an error (or a new game cannot start); warn: the game plays but not as you expect; info: tidy-up */
@@ -240,6 +241,8 @@ function collect(dir: string, target: Target = "auto") {
   { const cfg = db.extra.get("euro.cfg") ?? readOpt(dir, "euro.cfg"), bad: string[] = [];
     if (cfg) { const r = filterEuroCfg(cfg.toString("latin1"), euroNations(db.nbuf, db.cbuf, i => db.nations[i] ?? "")); for (const d of r.dropped) bad.push(`${d.header}: ${d.why}`); }
     add("euro_cfg_names", "euro.cfg headers the game cannot find", bad, "Remove those headers", "At the start the game reads euro.cfg: for each *Nation header it takes the first European nation whose name is in the line. A header with no such nation, or with a nation that has no clubs, makes it read the next line (a club) as a header and loop forever at the start, with no message (\"stuck at Player initialisation\"; uefa_seeding.rs of the Rust port). The fix removes those headers and the club lists under them (only the order of the clubs in the European cups changes). Read from code and seen in the game on a database with renamed nations."); }
+  // 6.1: the load checks of the guide (loadchecks.ts, shared with the Database Builder)
+  for (const c of loadChecks(db, dir, { ownExe, exeNames, renamedKeys: g.renamed })) add(c.id, c.title, c.items, c.fix, c.info, c.level);
   step(5, "names the game looks for, clubs");
   const sf = readSetup(dir, db.extra.get(SETUP_FILE) ?? undefined);
   if (sf) {
@@ -297,6 +300,10 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
   if (want.has("division_size") || want.has("division_size_exe")) { const r = fixShortDivisions(db, dir); done.divisions_filled = r.filled; if (r.left) done.clubs_still_missing = r.left; }
   if (want.has("zone_nations") || want.has("zone_nations_exe")) { const r = fixZones(db, dir); done.nations_activated = r.activated; }
   if (want.has("euro_cfg_names")) { const cfg = db.extra.get("euro.cfg") ?? readOpt(dir, "euro.cfg"); if (cfg) { const r = filterEuroCfg(cfg.toString("latin1"), euroNations(db.nbuf, db.cbuf, i => db.nations[i] ?? "")); if (r.dropped.length) { db.extra.set("euro.cfg", Buffer.from(r.text, "latin1")); done.euro_cfg_headers = r.dropped.length; } } }
+  if (want.has("hist_key")) { done.history_rows = fixHistoryWinners(db, "hist_key").added; }
+  if (want.has("hist_more")) { done.history_rows = (done.history_rows ?? 0) + fixHistoryWinners(db, "hist_more").added; }
+  if (want.has("eng_rep")) { done.english_reputation = fixEnglishRep(db); }
+  if (want.has("coach_slots") && !want.has("derived")) { const r = db.repairDerived(); done.recounted = r.rosters + r.names + r.nations; }
   if (want.has("u21_short")) { const r = fixU21(db); done.youths_u21 = r.added; }
   if (want.has("reserve_short")) { const r = fixReserveShort(db); done.youths_reserve = r.added; }
   if (want.has("setup_stop")) {
@@ -317,6 +324,6 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
   trace("fix: saved, checking again");
   const after = collect(dir, target).checks;
   trace("fix: done");
-  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "division_size", "division_size_exe", "zone_nations", "zone_nations_exe", "euro_cfg_names", "div_no_nation", "club_no_nation", "no_place", "setup_warn", "dob_range"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
+  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "division_size", "division_size_exe", "zone_nations", "zone_nations_exe", "euro_cfg_names", "div_no_nation", "club_no_nation", "no_place", "setup_warn", "dob_range", "hist_key", "hist_more", "eng_rep", "coach_slots"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
   return { backup, done, checks: after };
 }
