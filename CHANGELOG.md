@@ -2,6 +2,13 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.4
+- **Adapt To CM0102 on CM 70-71, second round (Tasos tested every nation; causes read in the Rust code of the game).**
+  - **Every nation gets up to ten clubs** (the best clubs of the CM0102 database for it, empty, without division): the continental cups take "the nth club of the nation that is not placed yet" for each nation's places, and the nations of 1970 had few clubs or none (Soviet and Yugoslav ones, Germany 7): the missing team was `comp_stats..cpp 1664` with every nation selected.
+  - **MLS**: the twelve clubs the exe wants by name are now given to the twelve clubs of the league that have players (the names swap), because the All-Star game needs 30 players in the first four clubs (`usa_mls_all_stars..cpp 476` and `545`). Before 4.4 the twelve were empty clubs.
+  - Nations with no club in the database at all (Russia, Croatia) still cannot be played: their leagues stay switched off by the exe step.
+- Report of the 70-71 renames and missing competitions and awards: `CM Limits/CM 70-71 Differences From CM0102.md` in the project files.
+
 ## 4.3
 - **Adapt To CM0102 on the old databases 1965-1980 (found on CM 70-71 with the errors Tasos saw per nation; causes read in the Rust code of the game).**
   - **Competitions in the same row as in the CM0102 database are matched** (same nation, some words alike): "Japan Soccer League Division 1" is the J-League 1 (an empty J1 stopped `jap_j1..cpp`), French Division 1/2/3, Spanish Segunda, Greek Alpha Ethniki, Turkish, Northern Irish and more are renamed instead of added empty.

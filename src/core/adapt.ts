@@ -723,6 +723,37 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       report.push(`STATE LEAGUES: ${c} new empty Brazilian clubs (${wantS.slice(0, c).map(w => w.name).join(", ")}) because the exe's state leagues need more clubs`);
     }
   }
+  // Nations with too few clubs: the exe's continental cups take the clubs of every nation of the continent by the nation's places (Champions
+  // League 1-3, UEFA Cup, Intertoto: "the nth club of the nation that is not placed yet"), and a nation with no club gives no club (a missing team:
+  // comp_stats..cpp 1664 with every nation selected). Nations of 1970 had few clubs and the Soviet and Yugoslav ones no clubs at all. Every nation
+  // gets up to ten clubs: the best clubs of the CM0102 database for that nation (name and reputation), empty, without division.
+  if (opts.gameData && fs.existsSync(path.join(opts.gameData, "club.dat")) && fs.existsSync(path.join(opts.gameData, "nation.dat"))) {
+    const gcl = fs.readFileSync(path.join(opts.gameData, "club.dat")), gnb = fs.readFileSync(path.join(opts.gameData, "nation.dat"));
+    const gNames = names(gnb, NATION, 4, 51).map(low);
+    const cl5 = F["club.dat"], nb5 = F["nation.dat"], have5 = new Map<number, number>(), usedNm = new Set<string>();
+    for (let i = 0; i + CLUB <= cl5.length; i += CLUB) { const n = cl5.readInt32LE(i + 83); if (n >= 0) have5.set(n, (have5.get(n) ?? 0) + 1); usedNm.add(low(decodeText(cl5, i + 4, 51))); }
+    const refBy = new Map<string, { name: string; rep: number }[]>();
+    for (let i = 0; i + CLUB <= gcl.length; i += CLUB) {
+      const n = gcl.readInt32LE(i + 83); if (n < 0 || n >= gNames.length) continue;
+      const key = gNames[n]; if (!refBy.has(key)) refBy.set(key, []);
+      refBy.get(key)!.push({ name: decodeText(gcl, i + 4, 51), rep: gcl.readInt16LE(i + 128) });
+    }
+    const wantN: { name: string; nation: string; rep: number }[] = [];
+    for (let n = 0; n < nationName.length && n * NATION + NATION <= nb5.length; n++) {
+      const nm = nationName[n], key = low(nm) === "holland" ? "netherlands" : low(nm);
+      const ref = (refBy.get(key) ?? refBy.get(low(nm)) ?? []).slice().sort((a, b) => b.rep - a.rep);
+      if (!ref.length) continue;
+      let need = Math.min(ref.length, 10) - (have5.get(n) ?? 0);
+      for (const r of ref) { if (need <= 0) break; if (usedNm.has(low(r.name)) || KEY_SETS.club?.has(low(r.name)) || CODE_SETS.club?.has(low(r.name))) continue; usedNm.add(low(r.name)); wantN.push({ name: r.name, nation: nm, rep: r.rep }); need--; }
+      for (let k = 1; need > 0; k++, need--) wantN.push({ name: `${nm} Club ${k}`.slice(0, 50), nation: nm, rep: ref[ref.length - 1].rep });
+    }
+    if (wantN.length) {
+      const first = F["club.dat"].length / CLUB, c = addNewClubs(wantN);
+      for (let k = 0; k < c; k++) F["club.dat"].writeInt16LE(wantN[k].rep, (first + k) * CLUB + 128);
+      const per = new Map<string, number>(); for (const w of wantN.slice(0, c)) per.set(w.nation, (per.get(w.nation) ?? 0) + 1);
+      report.push(`NATION CLUBS: ${c} new empty clubs so that every nation has up to ten clubs for the continental cups (${[...per].map(([k, v]) => `${k} ${v}`).join(", ")})`);
+    }
+  }
   // The American Major League: the exe fixes the twelve MLS clubs by name (usa_mls..cpp 1819: "an MLS club outside the twelve"; the table and the
   // stages are made from the twelve). A database whose top American division is another league (NASL in 1970) gets the twelve in it; the
   // clubs that were in it move to the American A-League.
@@ -738,13 +769,31 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       for (let i = 0; i + CLUB <= gcl.length; i += CLUB) if (gcl.readInt32LE(i + 87) === gM) { const r = byName.get(norm(decodeText(gcl, i + 4, 51))); if (r === undefined) lost = true; else twelve.push(r); }
       const set12 = new Set(twelve);
       if (!lost && twelve.length === 12) {
-        const out: string[] = [], inn: string[] = [];
-        for (let i = 0; i + CLUB <= cl3.length; i += CLUB) {
-          const r = i / CLUB, d = cl3.readInt32LE(i + 87);
-          if (d === mM && !set12.has(r)) { const to = mA >= 0 ? mA : -1; cl3.writeInt32LE(to, i + 87); cl3.writeInt32LE(to, i + 91); out.push(decodeText(cl3, i + 4, 51)); }
-          if (set12.has(r) && d !== mM) { cl3.writeInt32LE(mM, i + 87); cl3.writeInt32LE(mM, i + 91); inn.push(decodeText(cl3, i + 4, 51)); }
+        // the twelve clubs the exe wants are empty (no people): the clubs that play in the league now (with their players) take their names, and
+        // the empty ones take the names of those (names only: usa_mls_all_stars..cpp 476 / 545 want 30 players among the first four clubs)
+        const mine: number[] = []; for (let i = 0; i + CLUB <= cl3.length; i += CLUB) if (cl3.readInt32LE(i + 87) === mM && !set12.has(i / CLUB)) mine.push(i / CLUB);
+        const keyRows = twelve.filter(r => cl3.readInt32LE(r * CLUB + 87) !== mM);
+        const pairs: string[] = [];
+        if (mine.length >= keyRows.length) {
+          const city = (n: string) => plain(n).split(" ")[0];
+          const pool = mine.slice().sort((x, y) => cl3.readInt16LE(y * CLUB + 128) - cl3.readInt16LE(x * CLUB + 128) || x - y);
+          for (const k of keyRows) {
+            let j = pool.findIndex(r => city(decodeText(cl3, r * CLUB + 4, 51)) === city(decodeText(cl3, k * CLUB + 4, 51))); if (j < 0) j = 0;
+            const r = pool.splice(j, 1)[0], t1 = Buffer.from(cl3.subarray(r * CLUB + 4, r * CLUB + 56)), t2 = Buffer.from(cl3.subarray(r * CLUB + 56, r * CLUB + 83));
+            cl3.copy(cl3, r * CLUB + 4, k * CLUB + 4, k * CLUB + 56); cl3.copy(cl3, r * CLUB + 56, k * CLUB + 56, k * CLUB + 83);
+            t1.copy(cl3, k * CLUB + 4); t2.copy(cl3, k * CLUB + 56);
+            pairs.push(`"${decodeText(cl3, k * CLUB + 4, 51)}" is now "${decodeText(cl3, r * CLUB + 4, 51)}"`);
+          }
+          changed.add("club.dat"); report.push(`AMERICAN MAJOR LEAGUE: the exe's twelve MLS clubs are fixed by name; the clubs of the league (with players) took those names and the empty ones took theirs: ${pairs.join("; ")}`);
+        } else {
+          const out: string[] = [], inn: string[] = [];
+          for (let i = 0; i + CLUB <= cl3.length; i += CLUB) {
+            const r = i / CLUB, d = cl3.readInt32LE(i + 87);
+            if (d === mM && !set12.has(r)) { const to = mA >= 0 ? mA : -1; cl3.writeInt32LE(to, i + 87); cl3.writeInt32LE(to, i + 91); out.push(decodeText(cl3, i + 4, 51)); }
+            if (set12.has(r) && d !== mM) { cl3.writeInt32LE(mM, i + 87); cl3.writeInt32LE(mM, i + 91); inn.push(decodeText(cl3, i + 4, 51)); }
+          }
+          if (inn.length || out.length) { changed.add("club.dat"); report.push(`AMERICAN MAJOR LEAGUE: the exe's twelve MLS clubs moved in (${inn.join(", ")}); ${out.length} clubs moved to the American A-League`); }
         }
-        if (inn.length || out.length) { changed.add("club.dat"); report.push(`AMERICAN MAJOR LEAGUE: the exe's twelve MLS clubs moved in (${inn.join(", ")}); ${out.length} clubs that were in it moved to the American A-League (${out.join(", ")})`); }
       }
     }
   }
