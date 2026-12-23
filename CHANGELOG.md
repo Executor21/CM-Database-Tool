@@ -2,6 +2,10 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.5
+- **Greek leagues on CM 70-71 (`gre_second..cpp 80`, `gre_cup..cpp 802`).** "Greek Beta Ethniki" (the second division, same row as "Greek National B Division" in the CM0102 database) was not recognised, so the exe's Greek Second Division stayed an empty row. Competitions in the same row and of the same nation and kind (league or cup) are now matched whatever the words (also the Portuguese and Irish leagues, the Brazilian national divisions, the English Associate Members' Cup).
+- Not found yet: `comp_stats..cpp 1664` with every European, Asian and North American nation selected (checked: European cups, history winners, nation clubs, national teams are all in place in the Adapt output).
+
 ## 4.4
 - **Adapt To CM0102 on CM 70-71, second round (Tasos tested every nation; causes read in the Rust code of the game).**
   - **Every nation gets up to ten clubs** (the best clubs of the CM0102 database for it, empty, without division): the continental cups take "the nth club of the nation that is not placed yet" for each nation's places, and the nations of 1970 had few clubs or none (Soviet and Yugoslav ones, Germany 7): the missing team was `comp_stats..cpp 1664` with every nation selected.

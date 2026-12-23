@@ -263,7 +263,7 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
         const gn = gcc.readInt32LE(refRow * COMP + 93), mn = compB.readInt32LE(refRow * COMP + 93);
         const gName = gn >= 0 ? gnat[gn] : "", mName = mn >= 0 ? low(nationName[mn] ?? "") : "";
         if (gName !== mName && !(gName === "holland" && mName === "netherlands") && !(gName === "netherlands" && mName === "holland")) continue;
-        const sc = similarity(words(it.alts[0]), words(nm)); if (sc < (gn < 0 ? 0.5 : 0.2)) continue;
+        const sc = similarity(words(it.alts[0]), words(nm)); if (gn < 0 ? sc < 0.5 : (/\b(cup|trophy|shield|super|supercup)\b/i.test(it.alts[0]) !== /\b(cup|trophy|shield|super|supercup|supercopa|taça|coupe|pokal|supertaça|copa)\b/i.test(nm) || /\b(team|player|manager|young|top|goalscorer|goalkeeper)\b/i.test(nm))) continue;
         let clubs = 0; for (let i = 0; i + CLUB <= clubB.length; i += CLUB) if (clubB.readInt32LE(i + 87) === refRow) clubs++;
         usedNow.add(refRow); usedRow.comp.add(refRow);
         it.action = "rename"; it.target = { row: refRow, name: nm, clubs }; it.score = Math.round(sc * 100) / 100;
