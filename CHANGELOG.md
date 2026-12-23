@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.2
+- **Adapt To CM0102: old databases from 1965 to 1980 start a new game again (`world_club_cup..cpp 209`).** The database's "European Cup" (the old name of the European Champions Cup, same row 326 as in the CM0102 database, with all its winners) was not recognised, so Adapt added an empty "European Champions Cup" row next to it and the Intercontinental Cup found no European champion. Competitions of the world and the continents without a nation are now also matched by the same row of the CM0102 database plus alike words, and renamed instead of added. Found on CM 65-66 and CM 70-71; the other old databases are unchanged.
+
 ## 4.1
 - **Limits of the game's own code in Check (read from the Rust port of cm0102.exe, `CM Limits/CM0102 Data Limits From Rust Code.md`; code-read only, not tried in the game by us).**
   - New check **Continents with fewer nations than the qualifiers need**: Africa 50, Asia 44, Oceania 10 (without New Caledonia and Papua New Guinea), Europe 51, North and Central America 25 Caribbean + 10 others (`wc_african_cup..cpp 85` and the like). Fix: nations an old database keeps without a continent get their continent and the fields that go with it from the clean CM0102 database (e.g. CM 70/71: 34 nations). With a database's own exe it is only a warning.

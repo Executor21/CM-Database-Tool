@@ -234,6 +234,28 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
     c.it.action = "rename"; c.it.target = { row: best.row, name: nm, clubs }; c.it.score = Math.round(best.score * 100) / 100;
     c.it.reason = `same thing as "${nm}" (${Math.round(best.score * 100)}% of the words, same nation)` + (clubs ? `, ${clubs} clubs` : "");
   }
+  // Competitions of the world and of the continents ("European Cup" = "European Champions Cup", row 326 in both databases): the
+  // CM0102 database keeps them in a fixed order, and old databases keep the same row; same row + similar words = same competition.
+  // (An empty "European Champions Cup" row next to the old "European Cup" with its history stops a new game: world_club_cup..cpp 209.)
+  try {
+    if (gameData && fs.existsSync(path.join(gameData, "club_comp.dat"))) {
+      const gcc = fs.readFileSync(path.join(gameData, "club_comp.dat")), nRef = gcc.length / COMP, nMine = compB.length / COMP;
+      const usedNow = new Set<number>(); for (const it of items) if (it.kind === "comp" && it.action === "rename" && it.target) usedNow.add(it.target.row);
+      for (const it of items) {
+        if (it.kind !== "comp" || it.action !== "add" || it.nation) continue;
+        let refRow = -1;
+        for (const a of it.alts) for (let r = 0; r < nRef && refRow < 0; r++) if (low(decodeText(gcc, r * COMP + 4, 51)) === low(a)) refRow = r;
+        if (refRow < 0 || refRow >= nMine || usedNow.has(refRow) || usedRow.comp.has(refRow) || usedPre.comp.has(refRow)) continue;
+        const nm = have.comp[refRow]; if (!nm || KEY_SETS.comp?.has(low(nm)) || CODE_SETS.comp?.has(low(nm))) continue;
+        if (compB.readInt32LE(refRow * COMP + 93) !== gcc.readInt32LE(refRow * COMP + 93)) continue;
+        const sc = similarity(words(it.alts[0]), words(nm)); if (sc < 0.5) continue;
+        let clubs = 0; for (let i = 0; i + CLUB <= clubB.length; i += CLUB) if (clubB.readInt32LE(i + 87) === refRow) clubs++;
+        usedNow.add(refRow); usedRow.comp.add(refRow);
+        it.action = "rename"; it.target = { row: refRow, name: nm, clubs }; it.score = Math.round(sc * 100) / 100;
+        it.reason = `same row of the CM0102 database and alike ("${nm}", ${Math.round(sc * 100)}% of the words)`;
+      }
+    }
+  } catch { /* the game's data is only a help */ }
   // Leagues of a nation that no name or word could match (Saturn: "Belgian Second Division" = "Belgian First Division B", "Spanish Second
   // Division B3" = "Spanish Segunda División B3", "Swedish Second Division North" = "Swedish Division 1 Norra"): the CM0102 database
   // tells how many clubs each of its competitions has and how strong it is; the database's own competitions of that nation that hold
