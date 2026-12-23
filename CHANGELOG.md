@@ -2,6 +2,15 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 4.3
+- **Adapt To CM0102 on the old databases 1965-1980 (found on CM 70-71 with the errors Tasos saw per nation; causes read in the Rust code of the game).**
+  - **Competitions in the same row as in the CM0102 database are matched** (same nation, some words alike): "Japan Soccer League Division 1" is the J-League 1 (an empty J1 stopped `jap_j1..cpp`), French Division 1/2/3, Spanish Segunda, Greek Alpha Ethniki, Turkish, Northern Irish and more are renamed instead of added empty.
+  - **Winners**: every competition the CM0102 database has a history for and this one has none for gets one row (the clubs with the highest reputation of the competition, nation or continent). The Asian Super Cup (`asia_super_cup..cpp 209`) and the Asian Club Championship (`comp_stats..cpp 1664` with Japan and South Korea) look for the last winner.
+  - **American Major League**: the exe fixes the twelve MLS clubs by name (`usa_mls..cpp 1819`); they move into the league, the old clubs go to the American A-League.
+  - **Brazilian state leagues** (Portuguese names renamed; each state league filled up to the CM0102 size from its lower division, then with new empty clubs): `bra_reg_gaucho/goias/north/northeast`, `bra_cup..cpp 974`.
+  - **Japanese Administrative Division (47) and University League (2)** are filled (`jap_emp_cup..cpp 376`).
+  - Not solvable by data: a nation with no clubs at all in the database (Russia in 1970) must stay switched off in the exe.
+
 ## 4.2
 - **Adapt To CM0102: old databases from 1965 to 1980 start a new game again (`world_club_cup..cpp 209`).** The database's "European Cup" (the old name of the European Champions Cup, same row 326 as in the CM0102 database, with all its winners) was not recognised, so Adapt added an empty "European Champions Cup" row next to it and the Intercontinental Cup found no European champion. Competitions of the world and the continents without a nation are now also matched by the same row of the CM0102 database plus alike words, and renamed instead of added. Found on CM 65-66 and CM 70-71; the other old databases are unchanged.
 
