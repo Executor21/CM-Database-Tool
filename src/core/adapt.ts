@@ -21,6 +21,7 @@ import type { KeyKind } from "./rules";
 import { ONOFF } from "./onoff";
 import { findDbExe, readExeNames, slotId } from "./exenames";
 import { filterEuroCfg, euroNations } from "./eurocfg";
+import { reslot } from "./reslot";
 // @ts-ignore (plain JavaScript module: CM Start Year's "Database names" code)
 import * as dbn from "../exe/core/dbnames";
 // @ts-ignore
@@ -462,7 +463,7 @@ export function adaptPlan(dir: string, gameData?: string, dbExe?: string): Adapt
     const ni = nationName.findIndex(n => low(n) === low(nm) || (low(nm) === "holland" && low(n) === "netherlands")), clubs = ni >= 0 ? perNation.get(ni) ?? 0 : 0;
     // played when the database has clubs in its leagues; a database of a game that did not play the nation (CM 98/99: Greece, Russia, Turkey, Poland ...)
     // has the clubs but hardly any squads in them, and the exe's leagues cannot be made from those (old 1965-1980 databases are filled instead)
-    const full = ni >= 0 ? withPeople.get(ni) ?? 0 : 0, ok = clubs >= 8 && (retro || full >= 12);
+    const full = ni >= 0 ? withPeople.get(ni) ?? 0 : 0, ok = clubs >= 8 && (retro ? (full >= 1 || !/^(united states|usa)$/i.test(nm.trim())) : full >= 12);   // the MLS All-Star game (usa_mls_all_stars..cpp 476 / 545) needs real players in the first MLS clubs: a retro database with none cannot play the USA
     leagues.push({ nation: nm, clubs, withPeople: full, playable: ok, reason: ok ? "ok" : clubs === 0 ? "none" : clubs < 8 ? "few" : "nosquads", switches: ONOFF.filter(x => x[2] === nm).length });
   }
   const globals: AdaptGlobal[] = [];
@@ -476,7 +477,7 @@ export function adaptPlan(dir: string, gameData?: string, dbExe?: string): Adapt
 
 // ---- the result ---------------------------------------------------------------------------------------------------------------
 /** choices: item id -> true/false (rename / filler on or off); an item that is turned off becomes a new empty row (rename) or is left alone (filler) */
-export function adaptApply(dir: string, outDir: string, choices: Record<string, boolean>, opts: { gameData?: string; /** the exe of the database whose names are read ("" = none, undefined = the one next to the folder) */ dbExe?: string; full?: boolean; text?: boolean; moveClubs?: boolean; exe?: string; leaguesOff?: string[]; compsOff?: string[]; hideLeagues?: boolean; /** with an exe: a league the exe needs that cannot be filled is switched off (the Big On-Off Switch place of that league) instead of getting empty clubs */ offShort?: boolean; /** with an exe: the nations, competitions and awards keep the database's own names; the exe is changed to look for them */ keepNames?: boolean; /** with keepNames: play West Germany and the USSR (default NO since 5.7: untested, may end in date..cpp 114) */ keepAlias?: boolean } = {}): AdaptResult {
+export function adaptApply(dir: string, outDir: string, choices: Record<string, boolean>, opts: { gameData?: string; /** the exe of the database whose names are read ("" = none, undefined = the one next to the folder) */ dbExe?: string; full?: boolean; text?: boolean; moveClubs?: boolean; exe?: string; leaguesOff?: string[]; compsOff?: string[]; hideLeagues?: boolean; /** with an exe: a league the exe needs that cannot be filled is switched off (the Big On-Off Switch place of that league) instead of getting empty clubs */ offShort?: boolean; /** with an exe: the nations, competitions and awards keep the database's own names; the exe is changed to look for them */ keepNames?: boolean; /** with keepNames: play West Germany and the USSR (default NO since 5.7: untested, may end in date..cpp 114) */ keepAlias?: boolean; /** old databases: deal the clubs into the league places of the clean exe by nation (default on) */ reslot?: boolean } = {}): AdaptResult {
   if (path.resolve(outDir) === path.resolve(dir)) throw new CMError("the result goes to another folder: the database itself is never changed here");
   if (fs.existsSync(outDir) && fs.readdirSync(outDir).length) throw new CMError(`${outDir} is not empty: choose a new or empty folder`);
   const plan = adaptPlan(dir, opts.gameData, opts.dbExe);
@@ -722,6 +723,13 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
         report.push(`MOVED ${out.length} reserve sides from "Reserve" (${inRes.length} clubs) into "A Lower Division": the exe's "Reserve" league copes with ${RES_MAX}`);
       }
     }
+  }
+  // old databases: the clubs go into the league places of the clean exe by nation (reslot.ts); the maker's league slots are not the exe's
+  if (plan.retro && opts.reslot !== false && opts.gameData) {
+    const offN2 = new Set((opts.exe ? leaguesOff : []).map(low)), pl = new Map(plan.leagues.map(l => [low(l.nation), l]));
+    const r = reslot({ F, gameData: opts.gameData, report, changed, nationName, addNewClubs, skip: new Set(["brazil", "usa", "united states"]),
+      playable: n => { const l = pl.get(low(n)); return !!l && (l.playable || l.reason === "nosquads") && !offN2.has(low(n)); } });
+    report.push(`RESLOT done: ${r.nations} nations, ${r.assigned} clubs placed, ${r.fillers} new clubs, ${r.cleared} clubs left slots of other nations`);
   }
   // Divisions that have fewer clubs than the exe's league needs ("French National: 18 clubs, the game needs 20": the exe stops with
   // comp_util..cpp 241 or the like): a free club of the nation that plays in no competition and has no people comes in, else a new empty club
@@ -1072,7 +1080,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   for (const f of changed) put(f, F[f]);
   if (opts.text !== false && opts.gameData) for (const t of plan.text) if (t.status !== "same") { fs.copyFileSync(path.join(opts.gameData, t.file), path.join(dataDir, t.file)); written.push({ file: t.file, bytes: t.bytes }); report.push(`COPIED ${t.file} from the game (${t.status === "new" ? "the database had none" : "other size"})`); }
   // keep-names mode: euro.cfg (see eurocfg.ts: a header the game cannot find makes it loop forever at the start)
-  if (keepList.some(r => r.done) && exeOut) {
+  if ((keepList.some(r => r.done) && exeOut) || plan.retro) {
     const cfgName = fs.readdirSync(dir).find(f => f.toLowerCase() === "euro.cfg");
     if (cfgName) {
       const nb = F["nation.dat"], r = filterEuroCfg(fs.readFileSync(path.join(dir, cfgName)).toString("latin1"), euroNations(nb, F["club.dat"], i => decodeText(nb, i * NATION + 4, 51)));
