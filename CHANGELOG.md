@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 5.3
+- **New option in the switch-off step (off by default): "Keep the database's names".** With a clean cm0102.exe chosen, Adapt no longer gives the nations, competitions and awards of the database the names of the clean exe ("German Bundesliga" -> "German First Division", "South Yemen" -> "Commonwealth of Soviet States"). The rows keep the database's own names and the output exe is changed instead: the 4-byte addresses of the places that look the names up point at the database's names (CM Start Year's "Database names" code, nothing is added to the game's own name texts). Everything else (empty clubs for leagues that are too short, hiding, switching off) works as before. 70-71: 359 names kept; reading the output exe with the names of the output Data finds 0 missing names. Not tested in the game. The exe is a different file (cm0102.exe with changed names) and cannot be used with another database.
+
 ## 5.2
 - **English leagues of old databases: `eng_prm..cpp 84`, `eng_first..cpp 80`, `eng_second..cpp 81` (found in Tasos's 70-71 tests with 5.1).** The game drops "weak" English clubs (reputation 500 or less) from its club table when it starts (`database_trim_club_table`, `is_weak_english_club`). The empty filler clubs of 4.7 copied the row of a small non-league club, so every English filler vanished and the Premier (20 fillers), First and Second (2 each) were short again. English fillers now get reputation 1000.
 
