@@ -1088,7 +1088,7 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "4.6")))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "4.7")))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
     h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database.")),
@@ -2032,7 +2032,7 @@ function viewAdapt(m: HTMLElement) {
     h("p", { class: "d" }, T(`Από τον φάκελο του CM0102: ${p.text.filter((x: any) => x.status === "copy").length} αντικαθίστανται (άλλο μέγεθος), ${p.text.filter((x: any) => x.status === "new").length} λείπουν από τη βάση, ${p.text.filter((x: any) => x.status === "same").length} είναι ήδη ίδια.`,
       `From the CM0102 folder: ${p.text.filter((x: any) => x.status === "copy").length} differ and are replaced, ${p.text.filter((x: any) => x.status === "new").length} are missing in the database, ${p.text.filter((x: any) => x.status === "same").length} are already the same.`)),
     h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.text, onchange: (e: any) => { a.text = e.target.checked; } }), h("div", {}, T("Αντίγραψε τα αρχεία κειμένου (μεγάλο αρχείο: language.ldb περίπου 200 MB)", "Copy The Text Files (Big: language.ldb Is About 200 MB)")))));
-  const lg = (p.leagues ?? []) as { nation: string; clubs: number; playable: boolean; switches: number }[];
+  const lg = (p.leagues ?? []) as { nation: string; clubs: number; playable: boolean; switches: number; reason?: string }[];
   const gl = (p.globals ?? []) as { label: string; name: string }[];
   const glOn = (g: { label: string }) => a.glOff[g.label] === undefined ? true : a.glOff[g.label];
   const lgOn = (l: { nation: string; playable: boolean }) => a.lgOff[l.nation] === undefined ? !l.playable : a.lgOff[l.nation];
@@ -2041,8 +2041,8 @@ function viewAdapt(m: HTMLElement) {
     h("div", { class: "row wrap" }, pathRow(a.exe, T("Δεν έχει επιλεγεί exe (cm0102.exe 3.9.68)", "No exe selected (cm0102.exe 3.9.68)")),
       h("button", { class: "btn", onclick: async () => { const f = await cm.pickOpen(T("Το cm0102.exe", "The cm0102.exe"), [{ name: "EXE", extensions: ["exe"] }]); if (f) { a.exe = f; localStorage.setItem("cm.adaptExe", f); render(); } } }, T("Επιλογή exe…", "Choose Exe…")),
       a.exe && h("button", { class: "btn", onclick: () => { a.exe = ""; localStorage.removeItem("cm.adaptExe"); render(); } }, T("Καθαρισμός", "Clear"))),
-    a.exe && h("div", { class: "tablewrap" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...[T("Χώρα", "Nation"), T("Σύλλογοι σε πρωταθλήματα της χώρας", "Clubs In Leagues Of The Nation"), T("Διακόπτες", "Switches"), T("Κλείσε", "Switch Off")].map(x => h("th", {}, x)))),
-      h("tbody", {}, ...lg.map(l => h("tr", {}, h("td", {}, l.nation), h("td", {}, String(l.clubs)), h("td", {}, String(l.switches)),
+    a.exe && h("div", { class: "tablewrap" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...[T("Χώρα", "Nation"), T("Σύλλογοι σε πρωταθλήματα της χώρας", "Clubs In Leagues Of The Nation"), T("Διακόπτες", "Switches"), T("Λόγος", "Reason"), T("Κλείσε", "Switch Off")].map(x => h("th", {}, x)))),
+      h("tbody", {}, ...lg.map(l => h("tr", {}, h("td", {}, l.nation), h("td", {}, String(l.clubs)), h("td", {}, String(l.switches)), h("td", {}, l.reason === "none" ? T("κανένας σύλλογος στη βάση", "no club in the database") : l.reason === "few" ? T("λιγότεροι από 8 σύλλογοι", "fewer than 8 clubs") : l.reason === "nosquads" ? T(`μόνο ${(l as any).withPeople} σύλλογοι με ομάδα (χρειάζονται 12)`, `only ${(l as any).withPeople} clubs with a squad (needs 12)`) : T("αρκετοί σύλλογοι", "enough clubs")),
         h("td", {}, h("input", { type: "checkbox", checked: lgOn(l), onchange: (e: any) => { a.lgOff[l.nation] = e.target.checked; } }))))))),
     a.exe && gl.length > 0 && h("div", { class: "tablewrap" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...[T("Διοργάνωση χωρίς χώρα που λείπει από τη βάση", "Competition Without A Nation That The Database Lacks"), T("Κλείσε", "Switch Off")].map(x => h("th", {}, x)))),
       h("tbody", {}, ...gl.map(g => h("tr", {}, h("td", {}, g.name + " (" + g.label + ")"), h("td", {}, h("input", { type: "checkbox", checked: glOn(g), onchange: (e: any) => { a.glOff[g.label] = e.target.checked; } }))))))),
