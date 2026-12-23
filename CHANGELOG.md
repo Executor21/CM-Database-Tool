@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 5.4
+- **"Keep the database's names": West Germany and the USSR are played.** A database of 1970 has "West Germany" and "Soviet Union" with all the clubs beside an empty "Germany" and "Russia" (hidden successor states). In keep-names mode the output exe now looks for the key "Germany" under the name "West Germany" and for "Russia" under "Soviet Union" (and the keys "West Germany" and "Soviet Union" under "Germany" and "Russia"), the way the exe of the 70-71 maker does it, so these two nations are no longer switched off; the empty rows "Germany" and "Russia" stay hidden on the start screen. Only done when the main row has no club with players and the other row has 12 or more. Croatia stays switched off (no club). Not tested in the game.
+
 ## 5.3
 - **New option in the switch-off step (off by default): "Keep the database's names".** With a clean cm0102.exe chosen, Adapt no longer gives the nations, competitions and awards of the database the names of the clean exe ("German Bundesliga" -> "German First Division", "South Yemen" -> "Commonwealth of Soviet States"). The rows keep the database's own names and the output exe is changed instead: the 4-byte addresses of the places that look the names up point at the database's names (CM Start Year's "Database names" code, nothing is added to the game's own name texts). Everything else (empty clubs for leagues that are too short, hiding, switching off) works as before. 70-71: 359 names kept; reading the output exe with the names of the output Data finds 0 missing names. Not tested in the game. The exe is a different file (cm0102.exe with changed names) and cannot be used with another database.
 
