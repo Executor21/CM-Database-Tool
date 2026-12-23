@@ -20,6 +20,7 @@ import { CODE_SLOTS } from "./codekeys";
 import type { KeyKind } from "./rules";
 import { ONOFF } from "./onoff";
 import { findDbExe, readExeNames, slotId } from "./exenames";
+import { filterEuroCfg, euroNations } from "./eurocfg";
 // @ts-ignore (plain JavaScript module: CM Start Year's "Database names" code)
 import * as dbn from "../exe/core/dbnames";
 // @ts-ignore
@@ -475,7 +476,7 @@ export function adaptPlan(dir: string, gameData?: string, dbExe?: string): Adapt
 
 // ---- the result ---------------------------------------------------------------------------------------------------------------
 /** choices: item id -> true/false (rename / filler on or off); an item that is turned off becomes a new empty row (rename) or is left alone (filler) */
-export function adaptApply(dir: string, outDir: string, choices: Record<string, boolean>, opts: { gameData?: string; /** the exe of the database whose names are read ("" = none, undefined = the one next to the folder) */ dbExe?: string; full?: boolean; text?: boolean; moveClubs?: boolean; exe?: string; leaguesOff?: string[]; compsOff?: string[]; hideLeagues?: boolean; /** with an exe: a league the exe needs that cannot be filled is switched off (the Big On-Off Switch place of that league) instead of getting empty clubs */ offShort?: boolean; /** with an exe: the nations, competitions and awards keep the database's own names; the exe is changed to look for them */ keepNames?: boolean } = {}): AdaptResult {
+export function adaptApply(dir: string, outDir: string, choices: Record<string, boolean>, opts: { gameData?: string; /** the exe of the database whose names are read ("" = none, undefined = the one next to the folder) */ dbExe?: string; full?: boolean; text?: boolean; moveClubs?: boolean; exe?: string; leaguesOff?: string[]; compsOff?: string[]; hideLeagues?: boolean; /** with an exe: a league the exe needs that cannot be filled is switched off (the Big On-Off Switch place of that league) instead of getting empty clubs */ offShort?: boolean; /** with an exe: the nations, competitions and awards keep the database's own names; the exe is changed to look for them */ keepNames?: boolean; /** with keepNames: play West Germany and the USSR (default yes) */ keepAlias?: boolean } = {}): AdaptResult {
   if (path.resolve(outDir) === path.resolve(dir)) throw new CMError("the result goes to another folder: the database itself is never changed here");
   if (fs.existsSync(outDir) && fs.readdirSync(outDir).length) throw new CMError(`${outDir} is not empty: choose a new or empty folder`);
   const plan = adaptPlan(dir, opts.gameData, opts.dbExe);
@@ -497,7 +498,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   // keep-names mode: a database of 1970 has West Germany and the USSR (with the clubs) beside an empty "Germany" and "Russia". The exe then looks for
   // the key "Germany" under the name "West Germany" and for "Russia" under "Soviet Union" (the way the exe of the maker does it), so these two nations are played.
   const aliasPairs: { main: string; alias: string; clubs: number }[] = [];
-  if (opts.keepNames && opts.exe) {
+  if (opts.keepNames && opts.exe && opts.keepAlias !== false) {
     const nb0 = F["nation.dat"], cb0 = F["club.dat"], idOf = (n: string) => { for (let i = 0; i + NATION <= nb0.length; i += NATION) if (low(decodeText(nb0, i + 4, 51)) === n) return nb0.readInt32LE(i); return -1; };
     const withPlayers = (id: number) => { let c = 0; for (let r = 0; r * CLUB + CLUB <= cb0.length; r++) { const o = r * CLUB; if (cb0.readInt32LE(o + 83) !== id || cb0.readInt32LE(o + 87) < 0) continue; let pl = 0; for (let j = 0; j < 50; j++) if (cb0.readInt32LE(o + 215 + 4 * j) >= 0) pl++; if (pl >= 11) c++; } return c; };
     for (const [main, alias] of [["germany", "west germany"], ["russia", "soviet union"]]) {
@@ -769,7 +770,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       for (let k = 0; k < c; k++) { const o = (first + k) * CLUB; F["club.dat"].writeInt32LE(wantNew[k].div, o + 87); F["club.dat"].writeInt32LE(wantNew[k].div, o + 91); }
       // the game drops the "weak" English clubs (reputation 500 or less) from its club table (database_trim_club_table, is_weak_english_club): a filler
       // copied from a small non-league club would vanish and the English league would stay short (eng_prm..cpp 84, eng_first..cpp 80, eng_second..cpp 81)
-      for (let k = 0; k < c; k++) { const o = (first + k) * CLUB; if (low(wantNew[k].nation) === "england" && F["club.dat"].readInt16LE(o + 128) <= 1000) F["club.dat"].writeInt16LE(1000, o + 128); }
+      for (let k = 0; k < c; k++) { const o = (first + k) * CLUB; if (plan.retro && low(wantNew[k].nation) === "england" && F["club.dat"].readInt16LE(o + 128) <= 1000) F["club.dat"].writeInt16LE(1000, o + 128); }
       for (const w of wantNew.slice(0, c)) report.push(`FILLED "${decodeText(cc, w.div * COMP + 4, 51)}" with a new empty club "${w.name}" (${w.nation}): the exe's league needs more clubs`);
     }
   }
@@ -1070,6 +1071,17 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   if (opts.full) for (const f of fs.readdirSync(dir)) { if (!changed.has(f) && fs.statSync(path.join(dir, f)).isFile()) { fs.copyFileSync(path.join(dir, f), path.join(dataDir, f)); written.push({ file: f, bytes: fs.statSync(path.join(dir, f)).size }); } }
   for (const f of changed) put(f, F[f]);
   if (opts.text !== false && opts.gameData) for (const t of plan.text) if (t.status !== "same") { fs.copyFileSync(path.join(opts.gameData, t.file), path.join(dataDir, t.file)); written.push({ file: t.file, bytes: t.bytes }); report.push(`COPIED ${t.file} from the game (${t.status === "new" ? "the database had none" : "other size"})`); }
+  // keep-names mode: euro.cfg (see eurocfg.ts: a header the game cannot find makes it loop forever at the start)
+  if (keepList.some(r => r.done) && exeOut) {
+    const cfgName = fs.readdirSync(dir).find(f => f.toLowerCase() === "euro.cfg");
+    if (cfgName) {
+      const nb = F["nation.dat"], r = filterEuroCfg(fs.readFileSync(path.join(dir, cfgName)).toString("latin1"), euroNations(nb, F["club.dat"], i => decodeText(nb, i * NATION + 4, 51)));
+      for (const d of r.dropped) report.push(`EURO.CFG: header "${d.header}" left out (${d.why})`);
+      fs.writeFileSync(path.join(dataDir, "euro.cfg"), Buffer.from(r.text, "latin1"));
+      report.push(`EURO.CFG: ${r.kept} nation headers kept, ${r.dropped.length} left out (the game loops forever at the start on a header it cannot find)`);
+      if (!written.some(w => w.file === "euro.cfg")) written.push({ file: "euro.cfg", bytes: fs.statSync(path.join(dataDir, "euro.cfg")).size });
+    }
+  }
   if (exeOut && exeRes) { fs.writeFileSync(path.join(outDir, exeRes.file), exeOut); written.push({ file: exeRes.file, bytes: exeOut.length }); }
   fs.writeFileSync(path.join(outDir, "adapt report.txt"), report.join("\n") + "\n");
   void ids;
