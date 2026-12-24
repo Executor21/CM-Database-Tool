@@ -2,6 +2,9 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.3
+- **cm0102-core 1.2** (shared library). Fix: the number of clubs is taken from index.dat, not from the length of club.dat. October 2003, October 2004 (2004T), Summer 2004 and September 2005 have 1-3 extra rows after the clubs, which moved the national teams of those four databases by 1-3 places; nothing changes for the other 66 databases (checked on all 70). Database fields have the names and signs of this tool in the library now (no change for you). All tests pass unchanged.
+
 ## 6.2
 - **The database code is now the shared library cm0102-core 1.0** (`src/cm0102-core/db`, a copy made by the library's `scripts/vendor.mjs`; it is no longer edited here). Same code as 6.1: nothing in the screens or in the results changed (the same operations on 71 databases give the same bytes). The CM Database Builder, the Save Editor and the Scout will use the same code.
 - The library has the Builder's additions as well (merge of people by name and date of birth, club filters by condition, continent of a nation); this app does not use them yet.
