@@ -273,7 +273,7 @@ function planExisting(db: Database, kind: ImportKind, row: InRow, sid: number, d
 }
 
 /** (name key, dob) -> staff ids, for matching sheets that have no staff_id */
-function personIndex(db: Database, kind: ImportKind): Map<string, number[]> {
+export function personIndex(db: Database, kind: ImportKind): Map<string, number[]> {
   const idx = new Map<string, number[]>();
   for (let sid = 0; sid < db.nStaff; sid++) {
     if (kind === "players" && db.po(sid) < 0) continue;

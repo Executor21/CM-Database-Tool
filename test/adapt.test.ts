@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { adaptPlan, adaptApply, words, similarity } from "../src/core/adapt";
+import { adaptPlan, adaptApply, words, similarity } from "../src/cm0102-core/db/adapt";
 
 const SYN = path.join(path.resolve(__dirname, ".."), "testdata");
 const OLD = "/mnt/project-files/CM/00-01/Data";            // the original CM 00/01 database, if this machine has it
@@ -81,7 +81,7 @@ test("3.4.0: leagues of nations the database does not play are switched off in a
 });
 
 test("5.1: the names the database's own exe looks for are read; the clean exe and another engine change nothing", async () => {
-  const { readExeNames } = await import("../src/core/exenames");
+  const { readExeNames } = await import("../src/cm0102-core/db/exenames");
   const clean = "/mnt/project-files/Full Games Installation Folder/Championship Manager 01-02/cm0102.exe";
   if (!fs.existsSync(clean)) return;
   const c = readExeNames(clean); assert.equal(c.readable, true); assert.equal(c.count, 0);

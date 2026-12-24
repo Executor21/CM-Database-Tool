@@ -1,6 +1,6 @@
 // Clubs, nations, competitions and their history for the editor.
 // Every write: checked first, backup, journal while writing, re-read from disk and verified (Database.save + checks here).
-import { assertRename, divisionCounts, divisionMoveProblem } from "./rules";
+import { assertRename, divisionCounts, divisionMoveProblem, minClubs } from "./rules";
 import * as fs from "fs";
 import * as path from "path";
 import { CMError, norm } from "./binary";
@@ -52,7 +52,7 @@ function readOpt(dir: string, f: string): Buffer | null { const p = path.join(di
 
 // ---------------------------------------------------------------- clubs
 export interface ClubListRow { club_id: number; name: string; nation: string; division: string; reputation: number; cash: number; players: number; staff: number }
-export function edClubList(dir: string, query: string, filter: { nation?: string; division?: string } = {}, sort = "name", desc = false, offset = 0, limit = 200) {
+export function edClubList(dir: string, query: string, filter: { nation?: string; division?: string; conds?: { field: string; op: string; value: string }[] } = {}, sort = "name", desc = false, offset = 0, limit = 200) {
   const db = new Database(dir), mem = db.members();
   const q = norm(query || "").trim(), qid = /^\d+$/.test(q) ? Number(q) : -1;
   const out: ClubListRow[] = [];
@@ -61,6 +61,7 @@ export function edClubList(dir: string, query: string, filter: { nation?: string
     if (q && c !== qid && !norm(String(r.long_name)).includes(q) && !norm(String(r.short_name)).includes(q) && !norm(String(r.nation)).includes(q)) continue;
     if (filter.nation && norm(String(r.nation)) !== norm(filter.nation)) continue;
     if (filter.division && norm(String(r.division)) !== norm(filter.division)) continue;
+    if (filter.conds?.length && !filter.conds.every(c => { const v = r[c.field]; if (v === undefined) return false; const n = Number(v), w = Number(c.value), numeric = typeof v === "number" || (String(v).trim() !== "" && Number.isFinite(n)); if (numeric && Number.isFinite(w)) return c.op === ">=" ? n >= w : c.op === "<=" ? n <= w : c.op === "=" ? n === w : n !== w; const a = norm(String(v)), b = norm(c.value); return c.op === "=" ? a === b : c.op === "!=" ? a !== b : c.op === ">=" ? a >= b : a <= b; })) continue;
     const m = mem.get(c) ?? [];
     out.push({ club_id: c, name: String(r.long_name), nation: String(r.nation), division: String(r.division), reputation: Number(r.reputation), cash: Number(r.cash),
       players: m.filter(([, j]) => j >= 11 && j <= 15).length, staff: m.filter(([, j]) => !(j >= 11 && j <= 15) || j >= 12).length });
@@ -163,6 +164,8 @@ export function edNationGet(dir: string, nid: number) {
     region: b.readInt8(o + N_REGION), sub_region: b.readInt8(o + N_SUBREGION), development: String(b.readInt8(o + N_DEVELOPMENT)), eu: String(b.readInt8(o + N_EU)), importance: b.readInt8(o + N_IMPORTANCE),
     capital: ci >= 0 && ci < cities.length ? `${cities[ci]} (#${ci})` : "", stadium: si >= 0 && si < stadiums.length ? stadiums[si] : "",
     fifa_points: dbl(b, o + N_FIFA), rival_1: "", rival_2: "", rival_3: "" };
+  { const cb = readOpt(dir, "continent.dat"), cid = b.readInt32LE(o + N_CONTINENT); r.continent = ""; r.federation = ""; r.continents = [] as string[];
+    if (cb) { const n = Math.floor(cb.length / 198); r.continents = Array.from({ length: n }, (_, i) => txt(cb, i * 198 + 4, 27)); if (cid >= 0 && cid < n) { r.continent = r.continents[cid]; r.federation = `${txt(cb, cid * 198 + 61, 102)} (${txt(cb, cid * 198 + 163, 27)})`; } } }
   for (let k = 0; k < 6; k++) r[`uefa_${k + 1}`] = dbl(b, o + N_UEFA + 8 * k);
   for (let k = 0; k < 3; k++) r[`rival_${k + 1}`] = db.nationName(b.readInt32LE(o + N_RIVALS + 4 * k));
   return r;
@@ -180,6 +183,12 @@ export function edNationSave(dir: string, nid: number, fields: Record<string, st
       if (other >= 0) throw new CMError(`another nation is already called "${v}"`);
       assertRename("nation", db.nations[nid], v);
       putText(b, o + S.N_NAME, 51, v, "the name");
+    }
+    if ("continent" in fields) {
+      const cb = readOpt(dir, "continent.dat"), t = String(fields.continent ?? "").trim(); let id = -1;
+      if (cb) for (let i = 0; i < Math.floor(cb.length / 198); i++) if (norm(txt(cb, i * 198 + 4, 27)) === norm(t)) id = i;
+      if (t && id < 0) throw new CMError(`continent "${t}" is not in the database`);
+      if (id >= 0 && id !== b.readInt32LE(o + N_CONTINENT)) b.writeInt32LE(id, o + N_CONTINENT);
     }
     if ("short_name" in fields) putText(b, o + N_SHORT, 26, fields.short_name, "the short name");
     if ("three" in fields) putText(b, o + N_THREE, 4, fields.three.toUpperCase(), "the three-letter name");
@@ -244,7 +253,10 @@ export function edCompGet(dir: string, kind: CompKind, comp: number) {
   const history: HistEntry[] = readCompHist(dir, kind).filter(r => r.comp === base + comp)
     .map(r => ({ year: r.year, winner: db.clubName(r.w), runner_up: db.clubName(r.r), third: db.clubName(r.t) })).sort((a, b) => b.year - a.year);
   // teams that can appear: domestic clubs for club competitions, national teams for nation competitions
-  return { comp_id: comp, kind, name: txt(b, o + CO_NAME, 51), short_name: txt(b, o + CO_SHORT, 26), three: txt(b, o + CO_THREE, 4), nation: db.nationName(b.readInt32LE(o + CO_NATION)), reputation: b.readInt16LE(o + CO_REP), history };
+  const teams: string[] = []; let have = 0, reserve = 0;
+  if (kind === "club") for (let c = 0; c < db.nDom; c++) { const d = db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_DIV), r = db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_RESDIV); if (d === comp) { have++; if (teams.length < 400) teams.push(db.clubNames[c]); } if (r === comp) reserve++; }
+  const nm = txt(b, o + CO_NAME, 51), need = kind === "club" ? minClubs(nm) : 0;
+  return { comp_id: comp, kind, name: nm, short_name: txt(b, o + CO_SHORT, 26), three: txt(b, o + CO_THREE, 4), nation: db.nationName(b.readInt32LE(o + CO_NATION)), reputation: b.readInt16LE(o + CO_REP), history, teams: teams.sort((x, y) => x.localeCompare(y)), have, need, reserve };
 }
 export function edNationalTeams(dir: string): string[] {
   const db = new Database(dir), out: string[] = [];

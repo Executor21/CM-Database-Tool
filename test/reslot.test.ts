@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { adaptPlan, adaptApply } from "../src/core/adapt";
-import { slotReport } from "../src/core/reslot";
+import { adaptPlan, adaptApply } from "../src/cm0102-core/db/adapt";
+import { slotReport } from "../src/cm0102-core/db/reslot";
 
 const RETRO = process.env.CM_RETRO_DATA, CLEAN = process.env.CM_CLEAN_DATA;
 test("5.8: re-slot fills every league place of the clean exe for the nations that are played", { skip: !RETRO || !CLEAN }, () => {

@@ -1,6 +1,6 @@
 import { parentPort, workerData } from "worker_threads";
 import * as fs from "fs";
-import * as api from "../core/api";
+import * as api from "../cm0102-core/db/api";
 
 async function run(fn: string, args: unknown[]): Promise<void> {
   try {

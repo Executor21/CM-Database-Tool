@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert";
-import { filterEuroCfg } from "../src/core/eurocfg";
+import { filterEuroCfg } from "../src/cm0102-core/db/eurocfg";
 
 const N = [{ name: "england", clubs: 20 }, { name: "germany", clubs: 0 }, { name: "west germany", clubs: 18 }, { name: "slovakia", clubs: 5 }, { name: "czechoslovakia", clubs: 9 }, { name: "spain", clubs: 0 }];
 test("euro.cfg: only headers with exactly one nation that has clubs stay", () => {

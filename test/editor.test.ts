@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { dbInfo, edList, edGet, edSave, edDelete, readHistory, encodeHistory, HistRec, edNameIndexCheck, edRepairNameIndex } from "../src/core/api";
-import { readIndex, writeIndex } from "../src/core/blank";
-import { Database } from "../src/core/database";
-import { isKeyName, renameProblem, minClubs, gameRuleProblems } from "../src/core/rules";
+import { dbInfo, edList, edGet, edSave, edDelete, readHistory, encodeHistory, HistRec, edNameIndexCheck, edRepairNameIndex } from "../src/cm0102-core/db/api";
+import { readIndex, writeIndex } from "../src/cm0102-core/db/blank";
+import { Database } from "../src/cm0102-core/db/database";
+import { isKeyName, renameProblem, minClubs, gameRuleProblems } from "../src/cm0102-core/db/rules";
 
 const SYN = path.resolve(__dirname, "..", "testdata");
 
@@ -163,7 +163,7 @@ test("repair of name counts in index.dat written by the 1.0.0 editor", async () 
 });
 
 for (const v of ["v1", "v2"] as const) test(`${v}: change job: staff -> player, player -> staff, player -> player/coach`, async () => {
-  const { edConvert } = await import("../src/core/api");
+  const { edConvert } = await import("../src/cm0102-core/db/api");
   const d = withHistory(v);
   const db0 = new Database(d), n0 = { st: db0.nStaff, pl: db0.nPl, np: db0.nNp };
   const staff = edList(d, "nonplayers", "").rows.find(r => !edGet(d, r.staff_id).isPlayer)!.staff_id;
@@ -193,8 +193,8 @@ for (const v of ["v1", "v2"] as const) test(`${v}: change job: staff -> player, 
 });
 
 for (const v of ["v1", "v2"] as const) test(`${v}: change role works when the database already has records that belong to nobody`, async () => {
-  const { edConvert, edOrphans } = await import("../src/core/api") as any;
-  const { defaultPlayer } = await import("../src/core/importer");
+  const { edConvert, edOrphans } = await import("../src/cm0102-core/db/api") as any;
+  const { defaultPlayer } = await import("../src/cm0102-core/db/importer");
   const d = withHistory(v);
   const db = new Database(d);   // add a player record no person points at (as some edited databases have)
   db.sbuf = Buffer.concat([db.sbuf.subarray(0, db.pfOff), defaultPlayer(db.nPl), db.sbuf.subarray(db.pfOff)]);
@@ -209,7 +209,7 @@ for (const v of ["v1", "v2"] as const) test(`${v}: change role works when the da
 });
 
 for (const v of ["v1", "v2"] as const) test(`${v}: a member of staff (former player) can become a free agent`, async () => {
-  const { edConvert } = await import("../src/core/api") as any;
+  const { edConvert } = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory(v);
   const player = edList(d, "players", "").rows.find(r => r.club && !edGet(d, r.staff_id).isNonPlayer)!.staff_id;
   edConvert(d, player, 6);   // assistant manager
@@ -225,7 +225,7 @@ for (const v of ["v1", "v2"] as const) test(`${v}: a member of staff (former pla
 });
 
 for (const v of ["v1", "v2"] as const) test(`${v}: change role is refused when the club has no free place for the job`, async () => {
-  const { edConvert } = await import("../src/core/api") as any;
+  const { edConvert } = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory(v);
   const pr = edList(d, "players", "").rows.find(r => r.club && !edGet(d, r.staff_id).isNonPlayer)!;
   const nation = new Database(d).nations.find(Boolean)!;
@@ -278,7 +278,7 @@ for (const v of ["v1", "v2"] as const) test(`${v}: a free agent coach into a clu
 });
 
 for (const v of ["v1", "v2"] as const) test(`${v}: bulk change: set, raise with a cap, club and free agent`, async () => {
-  const { edBulk } = await import("../src/core/api") as any;
+  const { edBulk } = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory(v);
   const ids = edList(d, "players", "").rows.slice(0, 6).map(r => r.staff_id);
   let r = await edBulk(d, "players", ids, "ca", "set", "123");
@@ -300,7 +300,7 @@ for (const v of ["v1", "v2"] as const) test(`${v}: bulk change: set, raise with 
 });
 
 for (const v of ["v1", "v2"] as const) test(`${v}: validation finds and fixes history lines, missing player data and counters`, async () => {
-  const { edValidate, edValidateFix } = await import("../src/core/api") as any;
+  const { edValidate, edValidateFix } = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory(v);
   // a history line with a bad year, and a Player without player data
   const recs = readHistory(d); recs.push({ staff: 1, year: 1930, club: 0, loan: false, apps: 1, goals: 0 });
@@ -322,7 +322,7 @@ for (const v of ["v1", "v2"] as const) test(`${v}: validation finds and fixes hi
 });
 
 for (const v of ["v1", "v2"] as const) test(`${v}: clubs, nations and competitions can be edited and are verified`, async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory(v);
   const list = api.edClubList(d, ""); assert.ok(list.total > 0);
   const cid = list.rows[0].club_id, c0 = api.edClubGet(d, cid);
@@ -380,7 +380,7 @@ function withExtras(v: "v1" | "v2"): string {
   return d;
 }
 for (const v of ["v1", "v2"] as const) test(`${v}: stadiums, awards, officials, colours, kit / rivals, duplicates, log`, async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   const d = withExtras(v);
   // stadium
   const s0 = api.edStadiumList(d)[0];
@@ -474,7 +474,7 @@ test("game rules: key names and fixed division sizes from cm0102.exe", () => {
 });
 
 test("swap division between two clubs", async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory("v1"), db0 = new Database(d);
   const comps = db0.comps.filter(n => n && !minClubs(n));
   assert.ok(comps.length >= 2 && db0.nDom >= 2);
@@ -486,7 +486,7 @@ test("swap division between two clubs", async () => {
 });
 
 test("bulk history delete, including down to an empty table", async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory("v1"), h = readHistory(d);
   assert.ok(h.length > 0);
   const who = [...new Set(h.map(r => r.staff))];
@@ -499,7 +499,7 @@ test("bulk history delete, including down to an empty table", async () => {
 });
 
 test("bulk merge keeps the 1st or the 2nd of each group", async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory("v1"), db = new Database(d);
   const n = new Database(d).nStaff; void db;
   const r = api.edMergeMany(d, [[0, 1], [2, 3]], 1, true); assert.equal(r.removed, 2);
@@ -509,7 +509,7 @@ test("bulk merge keeps the 1st or the 2nd of each group", async () => {
 });
 
 test("player_setup.cfg: loans are checked the way the game reads them, saved, and undone", async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory("v1"), db = new Database(d);
   // two players at different clubs with nations
   let a = -1, b = -1;
@@ -551,7 +551,7 @@ test("player_setup.cfg: loans are checked the way the game reads them, saved, an
 });
 
 test("player_setup.cfg: a loan line names the chosen player even when someone earlier has the same names (3.0.14)", async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory("v1"), db = new Database(d), L = db.L.size;
   // a = a player at a club with a nation, b = an earlier person: give b the club and names of a
   let a = -1, to = -1;
@@ -581,7 +581,7 @@ test("player_setup.cfg: a loan line names the chosen player even when someone ea
 });
 
 test("a job change at the same club moves the person to the places of the new job", async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   const d = withHistory("v1"), db = new Database(d);
   // a player at a club that has a free coach place
   let sid = -1, club = -1;
@@ -616,7 +616,7 @@ test("nation filter: 1st or 2nd, only 1st, only 2nd nationality", () => {
 });
 
 test("3.0.7: a database with the CM0102Patcher names (Netherlands, no Holland) gets a warning, not a stop", async () => {
-  const api = await import("../src/core/api") as any;
+  const api = await import("../src/cm0102-core/db/api") as any;
   for (const v of ["v1", "v2"]) {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "cmed-"));
     for (const f of fs.readdirSync(path.join(SYN, v))) fs.copyFileSync(path.join(SYN, v, f), path.join(d, f));

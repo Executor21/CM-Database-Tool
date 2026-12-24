@@ -22,12 +22,15 @@ export function isCodeName(kind: KeyKind, name: string): boolean { return CODE_S
 export function isKeyName(kind: KeyKind, name: string): boolean { return SETS[kind]?.has(low(name)) ?? false; }
 
 /** the error for a rename the game would not survive, or null */
+let ALLOW: string | null = null;
+/** Builder 1.6: a rename of a name the exe looks up is allowed while a new exe with the new name is made (`orig` = the name the original exe looks for) */
+export function withKeyRename<T>(orig: string, fn: () => T): T { const was = ALLOW; ALLOW = orig; try { return fn(); } finally { ALLOW = was; } }
 export function renameProblem(kind: KeyKind, oldName: string, newName: string): string | null {
   if (low(oldName) === low(newName)) return null;
-  if (isKeyName(kind, oldName)) return `"${String(oldName).trim()}" is a ${WHAT[kind]} name the game looks for at every start - renaming it stops the game ("Unable to find the ... index")`;
+  if (ALLOW === null && isKeyName(kind, oldName)) return `"${String(oldName).trim()}" is a ${WHAT[kind]} name the game looks for at every start - renaming it stops the game ("Unable to find the ... index")`;
   if (isCodeName(kind, oldName)) return `"${String(oldName).trim()}" is a ${WHAT[kind]} name that the game's code finds the record by - renaming it can make that code fail (Bosman Edition schema: needed_names "code")`;
   if (isCodeName(kind, newName)) return `"${String(newName).trim()}" is a name that the game's code finds one of its own ${WHAT[kind]}s by - another ${WHAT[kind]} cannot take it`;
-  if (isKeyName(kind, newName)) return `"${String(newName).trim()}" is a name the game uses to find one of its own ${WHAT[kind]}s - another ${WHAT[kind]} cannot take it`;
+  if (isKeyName(kind, newName) && !(ALLOW !== null && low(ALLOW) === low(newName))) return `"${String(newName).trim()}" is a name the game uses to find one of its own ${WHAT[kind]}s - another ${WHAT[kind]} cannot take it`;
   return null;
 }
 export function assertRename(kind: KeyKind, oldName: string, newName: string) { const p = renameProblem(kind, oldName, newName); if (p) throw new CMError(p); }

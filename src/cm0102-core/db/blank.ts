@@ -4,6 +4,7 @@ import { CMError } from "./binary";
 import { Database, clearJournal, readJournal } from "./database";
 import * as S from "./schema";
 import template from "./blank_template.json";
+import { CONFIG } from "./config";
 
 export interface BlankOptions {
   eraseStaff: boolean;       // remove all players and non-players (the database keeps one placeholder person, like the Updater)
@@ -182,9 +183,27 @@ export function createBlank(srcDir: string, outDir: string, opt: BlankOptions): 
     placeholder("staff_history.dat", 17); placeholder("staff_comp_history.dat", 18);   // career history of the removed people
     summary.push(`kept ${keptInfo.kept} players (with their staff data, if they had any); removed ${keptInfo.removed} people who were only staff`);
   }
-  if (opt.eraseHistory) {
+  if (opt.eraseHistory && !CONFIG.blankKeepsLastSeason) {
     placeholder("club_comp_history.dat", 19); placeholder("nation_comp_history.dat", 20);
     summary.push("emptied competition history (one placeholder record each)");
+  } else if (opt.eraseHistory) {
+    // Keep the latest season of every competition (not an empty file): the game reads the last winner of
+    // some competitions (the European Champions League for the Intercontinental Cup, the Asian and African cups...)
+    // and stops with world_club_cup..cpp 209 / comp_stats 1664 when there is none.
+    let keptRows = 0;
+    for (const f of ["club_comp_history.dat", "nation_comp_history.dat"]) {
+      if (!fs.existsSync(path.join(out, f))) { placeholder(f, f.startsWith("club") ? 19 : 20); continue; }
+      const b = rd(f), best = new Map<number, number>();
+      for (let i = 0; i + 26 <= b.length; i += 26) {
+        const c = b.readInt32LE(i + 4), o = best.get(c);
+        if (o === undefined || b.readUInt16LE(i + 8) >= b.readUInt16LE(o + 8)) best.set(c, i);
+      }
+      const rows = [...best.values()].sort((x, y) => x - y).map((o, n) => { const r = Buffer.from(b.subarray(o, o + 26)); r.writeInt32LE(n, 0); return r; });
+      if (!rows.length) { placeholder(f, f.startsWith("club") ? 19 : 20); continue; }
+      wr(f, Buffer.concat(rows)); for (const e of entries) if (e.name === f) { e.count = rows.length; e.offset = 0; }
+      keptRows += rows.length;
+    }
+    summary.push(`competition history cut down to the latest season of each competition (${keptRows} records)`);
   }
   if (opt.eraseStaff) {
     if (opt.eraseOfficials !== false && fs.existsSync(path.join(out, "officials.dat"))) {
@@ -199,8 +218,16 @@ export function createBlank(srcDir: string, outDir: string, opt: BlankOptions): 
   }
   wr("index.dat", writeIndex(head, entries));
   // own consistency check on the result
-  const check = new Database(out);
+  let check = new Database(out);
   if (check.problems.length) throw new CMError("internal check failed: " + check.problems.join("; "));
+  // old databases (70-71 ...) keep wrong club / staff counters in nation.dat: they are recomputed from the clubs and people
+  const d0 = CONFIG.blankKeepsLastSeason ? check.derivedProblems() : { nations: 0, rosters: 0 };
+  if (d0.nations || d0.rosters) {
+    const fx = check.repairDerived();
+    for (const [f, buf] of [["nation.dat", check.nbuf], ["club.dat", check.cbuf], ["nat_club.dat", check.ncbuf]] as [string, Buffer][]) if (check.dirty.has(f)) fs.writeFileSync(path.join(out, f), buf);
+    summary.push(`recomputed the counters of ${fx.nations} nations and the places of ${fx.rosters} clubs (the old database had them wrong)`);
+    check = new Database(out);
+  }
   const d = check.derivedProblems();
   if (d.rosters || d.names || d.nations) throw new CMError("internal check failed: derived data of the new database is inconsistent " + JSON.stringify(d));
   summary.push(`${check.nDom} clubs, ${check.nations.length} nations, ${check.comps.length} competitions kept`);

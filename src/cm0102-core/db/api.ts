@@ -3,7 +3,8 @@ import * as path from "path";
 import { CMError, norm } from "./binary";
 import { Database, readJournal } from "./database";
 import { editDistance } from "./importer";
-import { ImportKind, ImportOptions, Plan, DupGroup, applyPlan, planClubs, planPeople } from "./importer";
+import { ImportKind, ImportOptions, Plan, DupGroup, applyPlan, planClubs, planPeople, personIndex } from "./importer";
+import { parseDate } from "./dates";
 import { ExportKind, buildRows, columnsFor, staffRow, clubRow } from "./rows";
 import { Delimiter, readTable, writeTable, DATE_COLS, dmy, lastCsvEncoding } from "./tableio";
 import * as S from "./schema";
@@ -144,6 +145,65 @@ export async function importFile(dir: string, kind: ImportKind, file: string, op
     const known = new Set<string>(kind === "clubs" ? S.CLUB_COLS : kind === "players" ? S.PLAYER_COLS : kind === "nonplayers" ? S.NONPLAYER_COLS : S.ALL_STAFF_COLS);
     rep.ignoredColumns = cols.filter(c => c && !known.has(c));
     if (!apply && rep.ok && (rep.rowsToChange || rep.rowsToCreate)) kept = { sig, db, plan, rep, nRows, cols };   // the worker stays alive for the "Apply" click
+  }
+  if (!apply || !rep.ok || (!rep.rowsToChange && !rep.rowsToCreate)) {
+    if (apply && rep.ok) rep.notes.push("Nothing to do: the file matches the database.");
+    return rep;
+  }
+  return applyAndVerify(dir, kind, db, plan, rep);
+}
+
+
+export type PeopleMode = "new" | "merge" | "update";
+/**
+ * Players / non-players from a table (a DB Tool export) into a database.
+ *  merge  - people that are already in the database (same name and date of birth; a staff_id is trusted only when it points at that same person)
+ *           are updated, the others are created: importing a full export into a database that has the people already adds nobody twice
+ *  new    - every row is a new person (for a database without them)
+ *  update - only people with a staff_id that exists are changed
+ */
+export async function importPeople(dir: string, kind: "players" | "nonplayers", file: string, mode: PeopleMode, apply: boolean): Promise<Report> {
+  const sig = JSON.stringify(["people", importSignature(dir, kind, file, { allowCreate: mode !== "update", matchByName: mode === "merge", deriveFromValue: false, autoFix: mode !== "update", ignoreStaffId: mode === "new", skipInvalid: false } as ImportOptions), mode]);
+  let db: Database, plan: Plan, rep: Report, nRows: number, cols: string[];
+  if (apply && kept && kept.sig === sig) { ({ db, plan, rep, cols, nRows } = kept); kept = null; progress("read", 1, 1, true); }
+  else {
+    kept = null;
+    progress("read", 0, 0, true);
+    const t = await readTable(file, n => progress("read", n, 0));
+    cols = t.cols; const rows = t.rows; nRows = rows.length;
+    if (!rows.length) throw new CMError("there are no data rows in the file");
+    db = new Database(dir);
+    if (db.problems.length) throw new CMError("the database is damaged: " + db.problems.join("; "));
+    const opt: ImportOptions = { allowCreate: mode !== "update", matchByName: mode === "merge", deriveFromValue: false, autoFix: mode !== "update", ignoreStaffId: mode === "new", skipInvalid: false };
+    let idMismatch = 0, byName = 0, matched = 0;
+    if (mode === "merge") {
+      const idx = personIndex(db, kind), used = new Set<number>();
+      rows.forEach(row => {
+        let d = ""; try { d = parseDate(row.dob ?? ""); } catch { d = ""; }
+        const keys: string[] = [];
+        const full = norm(`${row.first_name ?? ""} ${row.second_name ?? ""}`); if (full) keys.push(full);
+        if (row.common_name) keys.push(norm(row.common_name));
+        const cand = new Set<number>(); for (const k of keys) for (const x of idx.get(`${k}|${d}`) ?? []) cand.add(x);
+        const hasId = (row.staff_id ?? "") !== "", id = hasId ? Number(row.staff_id) : -1;
+        let pick = -1;
+        if (hasId && cand.has(id)) pick = id;                          // the id points at the same person
+        else if (cand.size === 1) pick = [...cand][0];                 // found by name and date of birth
+        else if (cand.size > 1) pick = [...cand].find(x => !used.has(x)) ?? -1;
+        if (hasId && !cand.has(id)) idMismatch++;
+        if (pick >= 0 && !hasId || (pick >= 0 && pick !== id)) byName++;
+        if (pick >= 0) { used.add(pick); matched++; }
+        row.staff_id = pick >= 0 ? String(pick) : "";
+      });
+      opt.matchByName = false;
+    }
+    plan = planPeople(db, kind, rows, opt);
+    rep = buildReport(db, kind, plan, rows.length);
+    if (mode === "merge") rep.notes.push(`Merge: ${matched} people of the file are in the database already (${rep.rowsToChange} of them differ and are updated), ${rep.rowsToCreate} are new and are added.` + (idMismatch ? ` ${idMismatch} rows had a staff_id that belongs to somebody else here; they were matched by name and date of birth, or added.` : ""));
+    void byName;
+    rep.errors = rep.errors.map(e => e.replace(/ => looks like the same person twice: leave this row out \(untick it under duplicates or use skip rows\)/g, ""));
+    const known = new Set<string>(kind === "players" ? S.PLAYER_COLS : S.NONPLAYER_COLS);
+    rep.ignoredColumns = cols.filter(c => c && !known.has(c));
+    if (!apply && rep.ok && (rep.rowsToChange || rep.rowsToCreate)) kept = { sig, db, plan, rep, nRows, cols };
   }
   if (!apply || !rep.ok || (!rep.rowsToChange && !rep.rowsToCreate)) {
     if (apply && rep.ok) rep.notes.push("Nothing to do: the file matches the database.");

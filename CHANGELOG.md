@@ -2,6 +2,10 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.2
+- **The database code is now the shared library cm0102-core 1.0** (`src/cm0102-core/db`, a copy made by the library's `scripts/vendor.mjs`; it is no longer edited here). Same code as 6.1: nothing in the screens or in the results changed (the same operations on 71 databases give the same bytes). The CM Database Builder, the Save Editor and the Scout will use the same code.
+- The library has the Builder's additions as well (merge of people by name and date of birth, club filters by condition, continent of a nation); this app does not use them yet.
+
 ## 6.1
 - **Load checks (new file `src/core/loadchecks.ts`, shared with the CM Database Builder).** Thirteen new entries in Check, made from the guide "What CM0102 Checks When It Loads A Database" (section 12). They work on ANY database (the reference lists are in `loaddata.ts`, made from the clean CM0102 database) and every check returns plain lines, so the Builder can run the same functions before it saves (`LOAD_CHECKS_BEFORE_SAVE`).
   - `hist_key` (stop, with Fix): European Champions Cup, Asian Cup Winners' Cup, Asian Club Championship, Copa Libertadores and CONCACAF Champions Cup need a last winner (a club with a nation) in the history (`world_club_cup..cpp 209`, `asia_super_cup..cpp 209`, `uefa_seeding..cpp 861`, `comp_stats..cpp 1664`). The Fix adds the row the same way Adapt's HISTORY step does. `hist_more` (info, with Fix): other competitions the clean database has a history for and this one has none.
