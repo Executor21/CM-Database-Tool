@@ -63,6 +63,15 @@ function h(tag: string, attrs: Attrs = {}, ...kids: (Node | string | null | unde
   return e;
 }
 const $ = (id: string) => document.getElementById(id)!;
+/** long lists that open whole with a scroll bar (longlist.js) */
+interface LongList { show(i: number): void; element(i: number): HTMLElement | null; refresh(): void }
+declare function longList(body: HTMLElement, o: { total: number; row: (i: number) => HTMLElement; scroller?: HTMLElement; key?: string; sig?: unknown; current?: number; onMount?: () => void }): LongList;
+declare function longListReset(key: string): void;
+declare function longListDraw(): void;
+/** the rows of a table body (or the items of a list), all of them, drawn as they come into view */
+function longRows<X>(tag: "tbody" | "ul" | "div", attrs: Attrs, items: X[], row: (x: X, i: number) => HTMLElement, key?: string, sig?: unknown): HTMLElement {
+  const b = h(tag, attrs); longList(b, { total: items.length, row: i => row(items[i], i), key, sig }); return b;
+}
 
 // ---------------------------------------------------------------- language / theme
 type Lang = "el" | "en";
@@ -147,30 +156,47 @@ function needDb(m: HTMLElement): boolean {
 function combo(value: string, items: string[], placeholder: string, onSet: (v: string) => void, cls = "", clearable = false): HTMLElement {
   const input = h("input", { type: "text", value, placeholder, autocomplete: "off", class: "combo-in " + cls }) as HTMLInputElement;
   const menu = h("div", { class: "combo-menu", hidden: "" }) as HTMLElement;
-  let act = -1, shown: string[] = [];
-  const close = () => { menu.hidden = true; act = -1; };
+  let act = -1, shown: string[] = [], typed = false, list: LongList | null = null;
+  const close = () => { menu.hidden = true; act = -1; typed = false; };
   const pick = (v: string) => { input.value = v; onSet(v); close(); };
+  // the whole list when it opens (at the value it has now); what is typed makes it shorter
   const paint = () => {
-    const q = input.value.trim().toLowerCase();
-    const starts = items.filter(x => x.toLowerCase().startsWith(q)), inside = q ? items.filter(x => !x.toLowerCase().startsWith(q) && x.toLowerCase().includes(q)) : [];
-    shown = [...starts, ...inside].slice(0, 300);
-    menu.replaceChildren(...(shown.length ? shown.map((x, i) => { const d = h("div", { class: "combo-item" + (i === act ? " act" : "") }, x); d.addEventListener("mousedown", ev => { ev.preventDefault(); pick(x); }); return d; })
-      : [h("div", { class: "combo-none" }, T("Δεν βρέθηκε κάτι", "Nothing found"))]));
-    menu.hidden = false;
+    const q = typed ? input.value.trim().toLowerCase() : "", now = input.value.trim().toLowerCase();
+    const starts = q ? items.filter(x => x.toLowerCase().startsWith(q)) : items, inside = q ? items.filter(x => !x.toLowerCase().startsWith(q) && x.toLowerCase().includes(q)) : [];
+    shown = [...starts, ...inside];
+    const at = typed || !now ? -1 : shown.findIndex(x => x.toLowerCase() === now);
+    menu.hidden = false; menu.scrollTop = 0; menu.style.minWidth = "";
     const r = input.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12, up = below < 220 && above > below;
     menu.classList.toggle("up", up); menu.style.maxHeight = Math.max(120, Math.min(280, up ? above : below)) + "px";
-    const a = menu.querySelector(".act") as HTMLElement | null; if (a) a.scrollIntoView({ block: "nearest" });
+    if (!shown.length) { list = null; menu.replaceChildren(h("div", { class: "combo-none" }, T("Δεν βρέθηκε κάτι", "Nothing found"))); return; }
+    const body = h("div", {}); menu.replaceChildren(body);
+    list = longList(body, { total: shown.length, scroller: menu, current: at,
+      row: i => { const x = shown[i], d = h("div", { class: "combo-item" + (i === act ? " act" : "") + (i === at ? " now" : "") }, x || "\u00a0"); d.addEventListener("mousedown", ev => { ev.preventDefault(); pick(x); }); return d; },
+      onMount: () => { menu.style.minWidth = Math.min(420, menu.offsetWidth) + "px"; } });
+    list.refresh();
   };
-  input.addEventListener("input", () => { act = -1; onSet(input.value); paint(); });
+  const move = (step: number) => {
+    if (menu.hidden) { paint(); return; }
+    if (!list) return;
+    let from = act;
+    if (from < 0 && !typed) { const now = input.value.trim().toLowerCase(); from = now ? shown.findIndex(x => x.toLowerCase() === now) : -1; }
+    list.element(act)?.classList.remove("act");
+    act = Math.max(0, Math.min(shown.length - 1, from + step)); list.show(act);
+    list.element(act)?.classList.add("act");
+  };
+  input.addEventListener("input", () => { act = -1; typed = true; onSet(input.value); paint(); });
   input.addEventListener("focus", paint);
+  input.addEventListener("click", () => { if (menu.hidden) paint(); });
   input.addEventListener("blur", close);
   input.addEventListener("keydown", (ev: KeyboardEvent) => {
-    if (ev.key === "ArrowDown") { ev.preventDefault(); act = Math.min(shown.length - 1, act + 1); paint(); }
-    else if (ev.key === "ArrowUp") { ev.preventDefault(); act = Math.max(0, act - 1); paint(); }
-    else if (ev.key === "Enter" && act >= 0 && shown[act]) { ev.preventDefault(); pick(shown[act]); }
+    if (ev.key === "ArrowDown") { ev.preventDefault(); move(1); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); move(-1); }
+    else if (ev.key === "PageDown" && !menu.hidden) { ev.preventDefault(); move(10); }
+    else if (ev.key === "PageUp" && !menu.hidden) { ev.preventDefault(); move(-10); }
+    else if (ev.key === "Enter" && act >= 0 && shown[act] !== undefined) { ev.preventDefault(); pick(shown[act]); }
     else if (ev.key === "Escape") close();
   });
-  const x = clearable ? h("button", { class: "clearx", title: T("Καθαρισμός", "Clear"), "aria-label": T("Καθαρισμός", "Clear"), onmousedown: (ev: Event) => { ev.preventDefault(); input.value = ""; onSet(""); close(); } }, "✕") : null;
+  const x = clearable ? h("button", { class: "clearx", title: T("Καθαρισμός", "Clear"), "aria-label": T("Καθαρισμός", "Clear"), onmousedown: (ev: Event) => { ev.preventDefault(); input.value = ""; onSet(""); if (!menu.hidden) paint(); } }, "✕") : null;
   return h("div", { class: "combo" + (clearable ? " has-x" : "") }, input, menu, x);
 }
 /** in-page yes/no box; the native confirm() leaves inputs dead on Windows until the window is minimised and restored */
@@ -206,7 +232,7 @@ function twoStep(label: string, sure: string, fn: () => void, cls = "btn danger"
   return b;
 }
 
-const TOOLS_STATE = { repair: null as any, backups: null as any, restore: null as any, dupKind: "players", dup: null as any, cmpDir: "", cmpKind: "players", cmp: null as any, cmpSel: {} as Record<string, boolean>, cmpFilter: "", cmpShown: 200, cmpRes: null as any, keepRes: false, tplRes: null as any, keepN: 5, pruneRes: null as any, cmpFix: true, cmpAllNew: false, cmpAllChanged: false, cmpStatus: "", dupDel: {} as Record<number, boolean>, delRes: null as any, simKind: "players", simTol: 1, simDist: 1, simNation: true, simSyn: "", sim: null as any, simDel: {} as Record<number, boolean>, simRes: null as any, idx: null as any, qKind: "players", q: null as any };
+const TOOLS_STATE = { repair: null as any, backups: null as any, restore: null as any, dupKind: "players", dup: null as any, cmpDir: "", cmpKind: "players", cmp: null as any, cmpSel: {} as Record<string, boolean>, cmpFilter: "", cmpRes: null as any, keepRes: false, tplRes: null as any, keepN: 5, pruneRes: null as any, cmpFix: true, cmpAllNew: false, cmpAllChanged: false, cmpStatus: "", dupDel: {} as Record<number, boolean>, delRes: null as any, simKind: "players", simTol: 1, simDist: 1, simNation: true, simSyn: "", sim: null as any, simDel: {} as Record<number, boolean>, simRes: null as any, idx: null as any, qKind: "players", q: null as any };
 // ---------------------------------------------------------------- state
 type Kind = "players" | "nonplayers";
 interface HistLine { year: string; club: string; loan: boolean; apps: string; goals: string; warnings?: string[] }
@@ -217,8 +243,8 @@ const state = {
   info: null as any,
   lookups: null as null | { nations: string[]; clubs: string[]; jobs: Record<number, string>; meta: { player: any[]; nonplayer: any[]; staff: any[] } },
   list: {
-    players: { q: "", f: {} as any, sort: "name", desc: false, offset: 0, res: null as any, sel: new Set<number>() },
-    nonplayers: { q: "", f: {} as any, sort: "name", desc: false, offset: 0, res: null as any, sel: new Set<number>() },
+    players: { q: "", f: {} as any, sort: "name", desc: false, res: null as any, sel: new Set<number>() },
+    nonplayers: { q: "", f: {} as any, sort: "name", desc: false, res: null as any, sel: new Set<number>() },
   },
   cur: null as any,                  // the person open in the editor panel (edGet result) or null
   creating: null as Kind | null,     // a new person is being filled in
@@ -237,13 +263,13 @@ const state = {
   skipRows: null as number[] | null, aliases: {} as Record<string, string>, dupTicks: {} as Record<number, boolean>,
   exportNation: "", exportClub: "", pureStaff: false, lastDir: "",
   tools: TOOLS_STATE,
-  adapt: { src: "", game: localStorage.getItem("cm.adaptGame") || "", out: "", plan: null as any, off: {} as Record<string, boolean>, full: false, text: true, move: true, exe: localStorage.getItem("cm.adaptExe") || "", hide: true, keepNames: false, keepAlias: false, offShort: false, lgOff: {} as Record<string, boolean>, glOff: {} as Record<string, boolean>, res: null as any, err: "", shown: 150 },
+  adapt: { src: "", game: localStorage.getItem("cm.adaptGame") || "", out: "", plan: null as any, off: {} as Record<string, boolean>, full: false, text: true, move: true, exe: localStorage.getItem("cm.adaptExe") || "", hide: true, keepNames: false, keepAlias: false, offShort: false, lgOff: {} as Record<string, boolean>, glOff: {} as Record<string, boolean>, res: null as any, err: "" },
   blank: { src: "", dst: "", eraseStaff: true, keepPlayers: false, eraseHistory: false, result: null as any },
 };
 const SETTINGS_KEYS = ["exportKind", "exportFmt", "importKind", "mode", "onlyProblems", "lastDir", "opt"] as const;
 function saveSettings() { try { const o: any = {}; for (const k of SETTINGS_KEYS) o[k] = (state as any)[k]; localStorage.setItem("cm.settings", JSON.stringify(o)); } catch { /* ignore */ } }
 try { const sv = JSON.parse(localStorage.getItem("cm.settings") || "{}"); for (const k of SETTINGS_KEYS) if (k in sv) (state as any)[k] = k === "opt" ? { ...(state as any).opt, ...sv[k] } : sv[k]; } catch { /* ignore */ }
-const PAGE = 200;
+const ALL_ROWS = Number.MAX_SAFE_INTEGER;   // the lists come whole; the screen draws the rows in view
 const dirtyCount = () => [...state.pending.values()].reduce((a, d) => a + Object.keys(d.fields).length, 0) + state.histEdit.size;
 window.addEventListener("beforeunload", e => { if (dirtyCount() > 0) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -284,7 +310,7 @@ function go(tab: typeof state.tab) {
 }
 /** reads what a screen shows, when it is not there yet */
 function loadTab(tab: typeof state.tab) {
-  if ((tab === "players" || tab === "nonplayers") && state.info && !state.list[tab].res) search(tab, 0);
+  if ((tab === "players" || tab === "nonplayers") && state.info && !state.list[tab].res) search(tab, true);
   if (tab === "clubs" && state.info && (!clubState.res || clubState.ver !== dataVer)) void refreshClubScreen();
   if (tab === "world" && state.info) worldLoad();
   if (tab === "more" && state.info) moreLoad();
@@ -307,11 +333,13 @@ function renderNav() {
   if (state.info) f.append(h("b", {}, state.dir), `${num(state.info.players)} ${T("παίκτες", "players")} · ${num(state.info.nonPlayers)} staff`);
   else f.append(T("Δεν έχει επιλεγεί βάση", "No database selected"));
 }
+let drawnTab = "";
 function render() {
   saveSettings(); renderNav();
-  const m = $("main"); m.replaceChildren();
+  const m = $("main"), y = drawnTab === state.tab ? m.scrollTop : 0; drawnTab = state.tab; m.replaceChildren();
   ({ db: viewDb, players: viewPeople, nonplayers: viewPeople, clubs: viewClubs, world: viewWorld, more: viewMore, loans: viewLoans, export: viewExport, import: viewImport, templates: viewTemplates, check: viewCheck, dups: viewDupsScreen, compare: viewCompare, blank: viewBlank, adapt: viewAdapt, help: viewHelp, backups: viewBackups, about: viewAbout } as Record<string, (m: HTMLElement) => void>)[state.tab](m);
   refreshSaveBar();
+  m.scrollTop = 0; longListDraw(); if (y) m.scrollTop = y;   // a list that grew or a box that was ticked: the page stays where it was
 }
 
 /** after people were added, deleted or merged: staff numbers may have moved, so every list and selection that holds them is dropped */
@@ -325,8 +353,8 @@ function resetAfterPeopleChange() {
 /** another database (or the same one read again): nothing of the old one stays on any screen */
 function resetForDb() {
   resetEdits(); resetAfterPeopleChange(); dataVer++; stadiumLk = null;
-  for (const k of ["players", "nonplayers"] as Kind[]) state.list[k].offset = 0;
-  Object.assign(clubState, { ver: -1, offset: 0, res: null, cur: null, draft: {}, divisions: [], errors: [] });
+  for (const k of ["players", "nonplayers", "clubs"]) longListReset(k);
+  Object.assign(clubState, { ver: -1, res: null, cur: null, draft: {}, divisions: [], errors: [] });
   Object.assign(kitState, { cid: -1, data: null, draft: {}, stadium: "" });
   Object.assign(worldState, { nations: [], comps: { club: [], nation: [] }, cur: null, draft: {}, hist: null, teams: [], errors: [] });
   Object.assign(moreState, { weather: [], list: [], cur: null, draft: {}, hist: null, errors: [] });
@@ -547,17 +575,19 @@ let searchSeq = 0, searchTimer: any = null;
 /** searches as you type: waits a moment after the last key, shows only the newest result and redraws only the list */
 function liveSearch(kind: Kind, delay = 300) {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => search(kind, 0, true), delay);
+  searchTimer = setTimeout(() => search(kind, true, true), delay);
 }
-async function search(kind: Kind, offset: number, quiet = false) {
-  const L = state.list[kind]; L.offset = offset;
+/** fromTop: another question (filter, order), so the list starts from its top; otherwise the scroll bar stays */
+async function search(kind: Kind, fromTop: boolean, quiet = false) {
+  const L = state.list[kind];
   const f = filterArgs(kind), seq = ++searchSeq;
   const ind = document.getElementById("searching"); if (ind) ind.hidden = false;
   let res: any;
-  try { res = await core("edList", quiet ? null : T("Αναζήτηση…", "Searching…"), state.dir, kind, L.q, f, L.sort, L.desc, offset, PAGE); }
+  try { res = await core("edList", quiet ? null : T("Αναζήτηση…", "Searching…"), state.dir, kind, L.q, f, L.sort, L.desc, 0, ALL_ROWS); }
   catch (e: any) { res = { error: e.message }; }
   if (seq !== searchSeq) return;   // an older search finishing late
-  L.res = res;
+  L.res = res; lastClick = null;
+  if (fromTop) longListReset(kind);
   if (quiet) refreshList(kind); else render();
 }
 function refreshList(kind: Kind) {
@@ -577,8 +607,8 @@ function viewPeople(m: HTMLElement) {
   m.append(h("div", { class: "card ed-filters" },
     h("div", { class: "row" },
       h("div", { class: "combo has-x grow" },
-        h("input", { type: "text", id: "q", value: L.q, placeholder: T("Όνομα, σύλλογος, έθνος ή staff_id… (ψάχνει όσο γράφεις)", "Name, club, nation or staff_id… (searches as you type)"), oninput: (e: any) => { L.q = e.target.value; liveSearch(kind); }, onkeydown: (e: any) => { if (e.key === "Enter") { clearTimeout(searchTimer); search(kind, 0, true); } } }),
-        h("button", { class: "clearx", title: T("Καθαρισμός", "Clear"), onclick: () => { L.q = ""; ($("q") as HTMLInputElement).value = ""; search(kind, 0, true); } }, "✕")),
+        h("input", { type: "text", id: "q", value: L.q, placeholder: T("Όνομα, σύλλογος, έθνος ή staff_id… (ψάχνει όσο γράφεις)", "Name, club, nation or staff_id… (searches as you type)"), oninput: (e: any) => { L.q = e.target.value; liveSearch(kind); }, onkeydown: (e: any) => { if (e.key === "Enter") { clearTimeout(searchTimer); search(kind, true, true); } } }),
+        h("button", { class: "clearx", title: T("Καθαρισμός", "Clear"), onclick: () => { L.q = ""; ($("q") as HTMLInputElement).value = ""; search(kind, true, true); } }, "✕")),
       h("button", { class: "btn", onclick: () => startCreate(kind) }, pl ? T("+ Νέος παίκτης", "+ New player") : T("+ Νέο staff", "+ New staff"))),
     h("div", { class: "row ed-frow" },
       combo(L.f.nation ?? "", lk.nations, T("Έθνος", "Nation"), setF("nation", lk.nations), "f-combo", true),
@@ -590,7 +620,7 @@ function viewPeople(m: HTMLElement) {
       h("span", { class: "small" }, T("Ηλικία", "Age")), numIn("minAge", T("από", "from")), numIn("maxAge", T("έως", "to")),
       numIn("minCa", "CA ≥"), numIn("minPa", "PA ≥"),
       h("button", { class: "btn small", onclick: () => { (L.f.conds ??= []).push({ field: pl ? "finishing" : "coaching", op: ">=", value: "" }); render(); } }, T("+ Συνθήκη", "+ Condition")),
-      h("button", { class: "btn small", onclick: () => { L.f = {}; L.q = ""; render(); search(kind, 0, true); } }, T("Καθαρισμός όλων", "Clear all"))),
+      h("button", { class: "btn small", onclick: () => { L.f = {}; L.q = ""; render(); search(kind, true, true); } }, T("Καθαρισμός όλων", "Clear all"))),
     ...(L.f.conds ?? []).map((c: any, i: number) => condRow(kind, c, i))));
   const wrap = h("div", { class: "ed-split" });
   m.append(wrap);
@@ -604,22 +634,20 @@ function listPane(kind: Kind): HTMLElement {
   const cols: [string, string][] = pl
     ? [["name", T("Όνομα", "Name")], ["club", T("Σύλλογος", "Club")], ["nation", T("Έθνος", "Nation")], ["position", T("Θέση", "Pos")], ["age", T("Ηλικία", "Age")], ["ca", "CA"], ["pa", "PA"], ["value", T("Αξία", "Value")]]
     : [["name", T("Όνομα", "Name")], ["club", T("Σύλλογος", "Club")], ["job", T("Θέση", "Job")], ["nation", T("Έθνος", "Nation")], ["age", T("Ηλικία", "Age")], ["ca", "CA"]];
-  const sortBy = (k: string) => { if (k === "position" || k === "job") return; if (L.sort === k) L.desc = !L.desc; else { L.sort = k; L.desc = ["ca", "pa", "value"].includes(k); } search(kind, 0); };
-  const pageIds: number[] = r.rows.map((x: any) => x.staff_id);
-  const allOnPage = pageIds.length > 0 && pageIds.every(id => L.sel.has(id));
-  const headCk = h("input", { type: "checkbox", title: T("Όλοι σε αυτή τη σελίδα", "Everyone on this page"), checked: allOnPage,
-    onclick: () => { for (const id of pageIds) allOnPage ? L.sel.delete(id) : L.sel.add(id); render(); } });
+  const sortBy = (k: string) => { if (k === "position" || k === "job") return; if (L.sort === k) L.desc = !L.desc; else { L.sort = k; L.desc = ["ca", "pa", "value"].includes(k); } search(kind, true); };
+  const ids: number[] = r.rows.map((x: any) => x.staff_id);
+  const allOn = ids.length > 0 && ids.every(id => L.sel.has(id));
+  const headCk = h("input", { type: "checkbox", title: T("Όλα τα αποτελέσματα", "All results"), checked: allOn,
+    onclick: () => { for (const id of ids) allOn ? L.sel.delete(id) : L.sel.add(id); render(); } });
   const head = h("tr", {}, h("th", { class: "ck" }, headCk), ...cols.map(([k, l]) => h("th", { class: k === "position" || k === "job" ? "" : "sortable", onclick: () => sortBy(k) }, l + (L.sort === k ? (L.desc ? " ▾" : " ▴") : ""))));
-  const body = h("tbody", {});
-  for (const row of r.rows) {
+  const body = longRows("tbody", {}, r.rows, (row: any, idx) => {
     const sel = state.cur && state.cur.staff_id === row.staff_id;
-    const idx = body.children.length;
     const ck = h("input", { type: "checkbox", checked: L.sel.has(row.staff_id), onclick: (e: MouseEvent) => {
       e.stopPropagation();
       const on = (e.target as HTMLInputElement).checked;
       if (e.shiftKey && lastClick && lastClick.kind === kind) {   // shift+click: the whole range from the last box clicked
         const [a, b] = [Math.min(lastClick.idx, idx), Math.max(lastClick.idx, idx)];
-        for (let i = a; i <= b; i++) on ? L.sel.add(pageIds[i]) : L.sel.delete(pageIds[i]);
+        for (let i = a; i <= b; i++) on ? L.sel.add(ids[i]) : L.sel.delete(ids[i]);
         lastClick = { kind, idx }; render(); return;
       }
       on ? L.sel.add(row.staff_id) : L.sel.delete(row.staff_id);
@@ -627,13 +655,10 @@ function listPane(kind: Kind): HTMLElement {
     } });
     const tr = h("tr", { class: "click" + (sel ? " hl" : "") + (state.pending.has(row.staff_id) || state.histEdit.has(row.staff_id) ? " dirty" : ""), onclick: () => openPerson(row.staff_id) },
       h("td", { class: "ck" }, ck), ...cols.map(([k]) => h("td", { class: ["ca", "pa", "value", "age"].includes(k) ? "r" : "" }, k === "value" ? (row.value ? "£" + num(row.value) : "") : String(row[k] ?? ""))));
-    body.append(tr);
-  }
+    return tr;
+  }, kind);
   pane.append(
-    h("div", { class: "row" }, h("b", {}, T(`${num(r.total)} αποτελέσματα`, `${num(r.total)} results`)), h("span", { class: "small", id: "searching", hidden: "" }, T("αναζήτηση…", "searching…")), h("span", { class: "grow" }),
-      h("button", { class: "btn small", disabled: L.offset <= 0, onclick: () => search(kind, Math.max(0, L.offset - PAGE)) }, "◀"),
-      h("span", { class: "small" }, `${num(Math.min(r.total, L.offset + 1))}–${num(Math.min(r.total, L.offset + r.rows.length))}`),
-      h("button", { class: "btn small", disabled: L.offset + PAGE >= r.total, onclick: () => search(kind, L.offset + PAGE) }, "▶")),
+    h("div", { class: "row" }, h("b", {}, T(`${num(r.total)} αποτελέσματα`, `${num(r.total)} results`)), h("span", { class: "small", id: "searching", hidden: "" }, T("αναζήτηση…", "searching…")), h("span", { class: "grow" })),
     h("div", { id: "delbar", class: "selbar" }),
     h("div", { class: "tbl ed-tbl" }, h("table", {}, h("thead", {}, head), body)));
   setTimeout(() => renderDelBar(kind));
@@ -644,8 +669,7 @@ function renderDelBar(kind: Kind) {
   const L = state.list[kind], sel = L.sel, total = L.res?.total ?? 0;
   bar.replaceChildren();
   bar.append(h("span", { class: "small" }, T("Επιλογή:", "Select:")),
-    h("button", { class: "btn small", title: T("Shift+κλικ σε κουτάκι επιλέγει όλο το διάστημα", "Shift+click on a box selects the whole range"), onclick: () => { for (const x of L.res.rows) sel.add(x.staff_id); render(); } }, T("σελίδα", "page")),
-    h("button", { class: "btn small", onclick: () => selectAllResults(kind) }, T(`όλα τα αποτελέσματα (${num(total)})`, `all results (${num(total)})`)),
+    h("button", { class: "btn small", title: T("Shift+κλικ σε κουτάκι επιλέγει όλο το διάστημα", "Shift+click on a box selects the whole range"), onclick: () => selectAllResults(kind) }, T(`όλα τα αποτελέσματα (${num(total)})`, `all results (${num(total)})`)),
     sel.size ? h("button", { class: "btn small", onclick: () => { sel.clear(); render(); } }, T("καμία", "none")) : "",
     h("span", { class: "sep" }));
   if (!sel.size) { bar.append(h("span", { class: "small" }, T("Shift+κλικ = διάστημα", "Shift+click = range"))); return; }
@@ -706,7 +730,7 @@ function bulkDialog(kind: Kind) {
           toast(r.changed ? T(`Άλλαξε σε ${num(r.changed)}. Αντίγραφο: ${r.backups.join(", ")}`, `Changed for ${num(r.changed)}. Backup: ${r.backups.join(", ")}`) : T("Δεν χρειάστηκε καμία αλλαγή.", "Nothing needed to change."));
           state.info = await core("dbInfo", null, state.dir);
           if (state.cur) state.cur = await core("edGet", null, state.dir, state.cur.staff_id);
-          await search(kind, state.list[kind].offset);
+          await search(kind, false);
         } catch (e: any) { placeError(e.message) ?? toast(e.message); }
       } }, T("Εφαρμογή", "Apply")))));
   document.body.append(box);
@@ -744,7 +768,7 @@ async function doDelete(kind: Kind) {
     toast(T(`Διαγράφηκαν ${r.removed}. Αφαιρέθηκαν ${r.historyRemoved} γραμμές ιστορικού. Αντίγραφο: ${r.backup}`, `${r.removed} deleted, ${r.historyRemoved} history lines removed. Backup: ${r.backup}`));
     resetAfterPeopleChange();
     state.info = await core("dbInfo", null, state.dir);
-    await search(kind, state.list[kind].offset);
+    await search(kind, false);
   } catch (e: any) { toast(e.message); render(); }
 }
 
@@ -946,7 +970,7 @@ function roleBox(p: any): HTMLElement {
         state.info = await core("dbInfo", null, state.dir);
         await openPerson(p.staff_id);
         for (const k of ["players", "nonplayers"] as Kind[]) state.list[k].res = null;
-        const k = state.tab as Kind; if (k === "players" || k === "nonplayers") await search(k, state.list[k].offset);
+        const k = state.tab as Kind; if (k === "players" || k === "nonplayers") await search(k, false);
       } catch (e: any) { placeError(e.message) ?? toast(e.message); }
     }, "btn small"));
   box.title = T("Ο παίκτης χρειάζεται στοιχεία παίκτη, το staff στοιχεία staff (Player/Coach κλπ. και τα δύο). Η αλλαγή ρόλου προσθέτει όσα λείπουν και αφαιρεί όσα δεν χρειάζονται· CA, PA και φήμες μεταφέρονται, τα υπόλοιπα χαρακτηριστικά ξεκινούν από 10.",
@@ -1073,7 +1097,7 @@ async function doCreate(kind: Kind) {
     state.creating = null; state.newDraft = {};
     state.info = await core("dbInfo", null, state.dir);
     await openPerson(r.newIds[0]);
-    await search(kind, state.list[kind].offset);
+    await search(kind, false);
   } catch (e: any) { if (!placeError(e.message)) { state.errors = [e.message]; render(); } }
 }
 
@@ -1104,7 +1128,7 @@ async function doSave() {
     state.pending.clear(); state.histEdit.clear(); state.errors = [];
     if (state.cur) state.cur = await core("edGet", null, state.dir, state.cur.staff_id);
     const kind = state.tab as Kind;
-    if (kind === "players" || kind === "nonplayers") await search(kind, state.list[kind].offset); else render();
+    if (kind === "players" || kind === "nonplayers") await search(kind, false); else render();
   } catch (e: any) { if (!placeError(e.message)) { state.errors = [e.message]; render(); } }
 }
 
@@ -1151,20 +1175,21 @@ function onMenu(a: string) {
 
 
 // ================================================================ clubs
-const clubState = { ver: -1, q: "", f: {} as { nation?: string; division?: string }, sort: "name", desc: false, offset: 0, res: null as any, cur: null as any, draft: {} as Record<string, string>, ctab: "main", divisions: [] as string[], errors: [] as string[] };
+const clubState = { ver: -1, q: "", f: {} as { nation?: string; division?: string }, sort: "name", desc: false, res: null as any, cur: null as any, draft: {} as Record<string, string>, ctab: "main", divisions: [] as string[], errors: [] as string[] };
 let clubTimer: any = null, clubSeq = 0;
-async function clubSearch(quiet = false) {
+async function clubSearch(quiet = false, fromTop = false) {
   const seq = ++clubSeq;
   if (!clubState.divisions.length) clubState.divisions = (await core("edClubLookups", null, state.dir)).divisions;
   let res: any;
-  try { res = await core("edClubList", quiet ? null : T("Αναζήτηση…", "Searching…"), state.dir, clubState.q, clubState.f, clubState.sort, clubState.desc, clubState.offset, PAGE); }
+  try { res = await core("edClubList", quiet ? null : T("Αναζήτηση…", "Searching…"), state.dir, clubState.q, clubState.f, clubState.sort, clubState.desc, 0, ALL_ROWS); }
   catch (e: any) { res = { error: e.message }; }
   if (seq !== clubSeq) return;
   clubState.res = res;
+  if (fromTop) longListReset("clubs");
   const old = document.getElementById("clublist");
   if (quiet && old && state.tab === "clubs") old.replaceWith(clubListPane()); else render();
 }
-const clubLive = (ms = 300) => { clearTimeout(clubTimer); clubTimer = setTimeout(() => { clubState.offset = 0; clubSearch(true); }, ms); };
+const clubLive = (ms = 300) => { clearTimeout(clubTimer); clubTimer = setTimeout(() => clubSearch(true, true), ms); };
 async function openClub(cid: number) {
   try { clubState.cur = await core("edClubGet", null, state.dir, cid); clubState.draft = {}; clubState.errors = []; clubState.ver = dataVer; } catch (e: any) { toast(e.message); return; }
   render();
@@ -1195,14 +1220,10 @@ function clubListPane(): HTMLElement {
   if (!r) { pane.append(h("div", { class: "small" }, T("Φόρτωση…", "Loading…"))); return pane; }
   if (r.error) { pane.append(h("div", { class: "msg bad" }, r.error)); return pane; }
   const cols: [string, string][] = [["name", T("Όνομα", "Name")], ["nation", T("Έθνος", "Nation")], ["division", T("Κατηγορία", "Division")], ["reputation", T("Φήμη", "Rep.")], ["players", T("Παίκτες", "Players")], ["cash", T("Χρήματα", "Cash")]];
-  const sortBy = (k: string) => { if (clubState.sort === k) clubState.desc = !clubState.desc; else { clubState.sort = k; clubState.desc = ["reputation", "players", "cash"].includes(k); } clubState.offset = 0; clubSearch(); };
-  const body = h("tbody", {});
-  for (const c of r.rows) body.append(h("tr", { class: "click" + (clubState.cur?.club_id === c.club_id ? " hl" : ""), onclick: () => openClub(c.club_id) },
-    ...cols.map(([k]) => h("td", { class: ["reputation", "players", "cash"].includes(k) ? "r" : "" }, k === "cash" ? "£" + num(c.cash) : String(c[k] ?? "")))));
-  pane.append(h("div", { class: "row" }, h("b", {}, T(`${num(r.total)} σύλλογοι`, `${num(r.total)} clubs`)), h("span", { class: "grow" }),
-      h("button", { class: "btn small", disabled: clubState.offset <= 0, onclick: () => { clubState.offset = Math.max(0, clubState.offset - PAGE); clubSearch(); } }, "◀"),
-      h("span", { class: "small" }, `${num(Math.min(r.total, clubState.offset + 1))}–${num(Math.min(r.total, clubState.offset + r.rows.length))}`),
-      h("button", { class: "btn small", disabled: clubState.offset + PAGE >= r.total, onclick: () => { clubState.offset += PAGE; clubSearch(); } }, "▶")),
+  const sortBy = (k: string) => { if (clubState.sort === k) clubState.desc = !clubState.desc; else { clubState.sort = k; clubState.desc = ["reputation", "players", "cash"].includes(k); } clubSearch(false, true); };
+  const body = longRows("tbody", {}, r.rows, (c: any) => h("tr", { class: "click" + (clubState.cur?.club_id === c.club_id ? " hl" : ""), onclick: () => openClub(c.club_id) },
+    ...cols.map(([k]) => h("td", { class: ["reputation", "players", "cash"].includes(k) ? "r" : "" }, k === "cash" ? "£" + num(c.cash) : String(c[k] ?? "")))), "clubs");
+  pane.append(h("div", { class: "row" }, h("b", {}, T(`${num(r.total)} σύλλογοι`, `${num(r.total)} clubs`))),
     h("div", { class: "tbl ed-tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...cols.map(([k, l]) => h("th", { class: "sortable", onclick: () => sortBy(k) }, l + (clubState.sort === k ? (clubState.desc ? " ▾" : " ▴") : ""))))), body)));
   return pane;
 }
@@ -1248,7 +1269,7 @@ function clubPanel(): HTMLElement {
   } else if (clubState.ctab === "roster") {
     if (c.failed.length) box.append(h("div", { class: "msg bad" }, T("⚠ Χωρίς θέση (το παιχνίδι μπορεί να σταματήσει με σφάλμα): ", "⚠ Without a place (the game can stop with an error): ") + c.failed.map((x: any) => `${x.name} (${x.job})`).join(", ")));
     for (const g of c.roster) box.append(h("div", { class: "rgroup" }, h("div", { class: "rhead" }, `${g.name} `, h("span", { class: "small" }, `${g.people.length}/${g.limit}`)),
-      h("div", { class: "rpeople" }, ...(g.people.length ? g.people.map((x: any) => h("button", { class: "pchip", title: x.job, onclick: async () => { const k: Kind = x.player ? "players" : "nonplayers"; state.tab = k; state.ptab = "main"; state.creating = null; if (!state.list[k].res) await search(k, 0); await openPerson(x.staff_id); } }, x.name)) : [h("span", { class: "small" }, "—")]))));
+      h("div", { class: "rpeople" }, ...(g.people.length ? g.people.map((x: any) => h("button", { class: "pchip", title: x.job, onclick: async () => { const k: Kind = x.player ? "players" : "nonplayers"; state.tab = k; state.ptab = "main"; state.creating = null; if (!state.list[k].res) await search(k, true); await openPerson(x.staff_id); } }, x.name)) : [h("span", { class: "small" }, "—")]))));
     box.append(h("div", { class: "small" }, T("Κλικ σε όνομα για να ανοίξει το άτομο.", "Click a name to open the person.")));
   } else {
     box.append(c.titles.length ? h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Χρονιά", "Year")), h("th", {}, T("Διοργάνωση", "Competition")), h("th", {}, T("Θέση", "Place")))),
@@ -1290,8 +1311,7 @@ function viewWorld(m: HTMLElement) {
   const cols: [string, string][] = worldState.sub === "nations" ? [["name", T("Έθνος", "Nation")], ["three", "3"], ["reputation", T("Φήμη", "Rep.")], ["standard", T("Επίπεδο πρωταθλήματος", "League std.")], ["clubs", T("Σύλλογοι", "Clubs")], ["staff", T("Άτομα", "People")]]
     : [["name", T("Διοργάνωση", "Competition")], ["nation", T("Έθνος", "Nation")], ["reputation", T("Φήμη", "Rep.")], ["history", T("Ιστορικό", "History")]];
   const idKey = worldState.sub === "nations" ? "nation_id" : "comp_id";
-  const body = h("tbody", {});
-  for (const x of rows.slice(0, 600)) body.append(h("tr", { class: "click" + (worldState.cur && worldState.cur[idKey] === x[idKey] ? " hl" : ""), onclick: () => openWorld(x[idKey]) }, ...cols.map(([k]) => h("td", {}, String(x[k] ?? "")))));
+  const body = longRows("tbody", {}, rows, (x: any) => h("tr", { class: "click" + (worldState.cur && worldState.cur[idKey] === x[idKey] ? " hl" : ""), onclick: () => openWorld(x[idKey]) }, ...cols.map(([k]) => h("td", {}, String(x[k] ?? "")))), "world:" + worldState.sub, q);
   const left = h("div", { class: "ed-list card" },
     h("div", { class: "combo has-x" }, h("input", { type: "text", id: "wq", value: worldState.q, placeholder: T("Αναζήτηση…", "Search…"), oninput: (e: any) => { worldState.q = e.target.value; clearTimeout(clubTimer); clubTimer = setTimeout(() => { render(); const i = $("wq") as HTMLInputElement; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); } }),
       h("button", { class: "clearx", onclick: () => { worldState.q = ""; render(); } }, "✕")),
@@ -1492,7 +1512,7 @@ async function simSearch(out?: string) {
   const t = state.tools;
   try {
     t.sim = await core("findSimilarPeople", T("Αναζήτηση παρόμοιων ονομάτων…", "Searching similar names…"), state.dir, t.simKind, { yobTolerance: t.simTol, maxDistance: t.simDist, sameNation: t.simNation, synonymsFile: t.simSyn || undefined, outFile: out });
-    const list = (t.sim.list ?? []).slice(0, 500);
+    const list = t.sim.list ?? [];
     simSrc.groups = await core("edPeopleCards", T("Ανάγνωση στοιχείων…", "Reading the details…"), state.dir, list.map((g: any) => g.people.map((p: any) => p.id)));
     simSrc.reasons = list.filter((g: any) => new Set(g.people.map((p: any) => p.id)).size > 1).map((g: any) => g.reason);
   } catch (e: any) { t.sim = { error: e.message }; simSrc.groups = null; }
@@ -1516,7 +1536,7 @@ function viewDupGroups(m: HTMLElement, src: DupSrc) {
   m.append(dupBulkBar(src));
   const F: [string, string][] = [["staff_id", "staff_id"], ["first_name", T("Όνομα", "First name")], ["second_name", T("Επώνυμο", "Second name")], ["common_name", "Common name"], ["dob", T("Γέννηση", "Born")],
     ["nation", T("Έθνος", "Nation")], ["club", T("Σύλλογος", "Club")], ["job", T("Θέση", "Job")], ["ca", "CA"], ["pa", "PA"], ["value", T("Αξία", "Value")], ["contract_end", T("Συμβόλαιο", "Contract")], ["history", T("Ιστορικό", "History")]];
-  G.slice(0, 200).forEach((g, gi) => {
+  const card = (g: any[], gi: number): HTMLElement => {
     const most = Math.max(2, g.length);
     const box = h("input", { type: "checkbox", checked: src.sel.has(gi), title: T("Shift+κλικ = διάστημα", "Shift+click = range"), onclick: (e: any) => {
       const on = e.target.checked;
@@ -1542,12 +1562,12 @@ function viewDupGroups(m: HTMLElement, src: DupSrc) {
       h("tbody", {}, ...F.map(([k, l]) => { const vals = g.map((p: any) => String(p[k] ?? "")); const differ = new Set(vals).size > 1;
         return h("tr", { class: differ ? "differ" : "" }, h("td", { class: "small" }, l), ...Array.from({ length: most }, (_, i) => { const v = vals[i];
           return h("td", { title: v ?? "" }, v === undefined ? "" : k === "value" && v ? "£" + num(Number(v)) : (k === "contract_end" || k === "dob") ? dmy(v) : v); })); })));
-    m.append(h("div", { class: "card" + (src.sel.has(gi) ? " dupon" : "") },
-      h("label", { class: "dupsel duphead" }, box, h("b", {}, `${g[0].name}`), g[0].dob ? h("span", { class: "small" }, ` · ${dmy(String(g[0].dob))}`) : "", g.length > 2 ? h("span", { class: "small" }, T(` · ${g.length} άτομα`, ` · ${g.length} people`)) : "", src.reasons?.[gi] ? h("span", { class: "chip" }, src.reasons[gi]) : ""),
-      h("div", { class: "tbl" }, t)));
     if (cols.dataset.wide) t.style.minWidth = cols.dataset.wide + "px";   // many people: scroll sideways instead of squeezing
-  });
-  if (G.length > 200) m.append(h("div", { class: "small" }, T(`Φαίνονται οι πρώτες 200 από ${num(G.length)} ομάδες· το «όλες» επιλέγει και τις υπόλοιπες.`, `The first 200 of ${num(G.length)} groups are shown; “all” selects the rest too.`)));
+    return h("div", { class: "card" + (src.sel.has(gi) ? " dupon" : "") },
+      h("label", { class: "dupsel duphead" }, box, h("b", {}, `${g[0].name}`), g[0].dob ? h("span", { class: "small" }, ` · ${dmy(String(g[0].dob))}`) : "", g.length > 2 ? h("span", { class: "small" }, T(` · ${g.length} άτομα`, ` · ${g.length} people`)) : "", src.reasons?.[gi] ? h("span", { class: "chip" }, src.reasons[gi]) : ""),
+      h("div", { class: "tbl" }, t));
+  };
+  m.append(longRows("div", { class: "duplist" }, G, card, src === simSrc ? "similar" : "dups", G.length));
 }
 function dupBulkBar(src: DupSrc): HTMLElement {
   const G = src.groups!, sel = src.sel;
@@ -1713,9 +1733,8 @@ function viewMore(m: HTMLElement) {
     : sub === "officials" ? [["name", T("Διαιτητής", "Official")], ["nation", T("Έθνος", "Nation")], ["ca", "CA"], ["reputation", T("Φήμη", "Rep.")]]
     : [["name", T("Χρώμα", "Colour")], ["rgb", "RGB"]];
   const rows = moreState.list.filter((x: any) => !q || norm2(x.name).includes(q) || norm2(x.city ?? "").includes(q) || norm2(x.nation ?? "").includes(q) || (x.clubs ?? []).some((c: string) => norm2(c).includes(q)));
-  const body = h("tbody", {});
-  for (const x of rows.slice(0, 800)) body.append(h("tr", { class: "click" + (moreState.cur && moreState.cur[idKey] === x[idKey] ? " hl" : ""), onclick: () => openMore(x[idKey]) },
-    ...cols.map(([k]) => h("td", {}, k === "rgb" ? h("span", { class: "row" }, h("span", { class: "swatch", style: `background:${rgb(x)}` }), `${x.r}, ${x.g}, ${x.b}`) : k === "clubs" ? (x.clubs ?? []).join(", ") : k === "capacity" ? num(x[k]) : String(x[k] ?? "")))));
+  const body = longRows("tbody", {}, rows, (x: any) => h("tr", { class: "click" + (moreState.cur && moreState.cur[idKey] === x[idKey] ? " hl" : ""), onclick: () => openMore(x[idKey]) },
+    ...cols.map(([k]) => h("td", {}, k === "rgb" ? h("span", { class: "row" }, h("span", { class: "swatch", style: `background:${rgb(x)}` }), `${x.r}, ${x.g}, ${x.b}`) : k === "clubs" ? (x.clubs ?? []).join(", ") : k === "capacity" ? num(x[k]) : String(x[k] ?? "")))), "more:" + sub, q);
   const left = h("div", { class: "ed-list card" },
     h("div", { class: "combo has-x" }, h("input", { type: "text", id: "mq", value: moreState.q, placeholder: T("Αναζήτηση…", "Search…"), oninput: (e: any) => { moreState.q = e.target.value; clearTimeout(clubTimer); clubTimer = setTimeout(() => { render(); const i = $("mq") as HTMLInputElement; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); } }),
       h("button", { class: "clearx", onclick: () => { moreState.q = ""; render(); } }, "✕")),
@@ -1938,7 +1957,7 @@ function renderReport(r: any): HTMLElement {
   for (const n of r.notes) box.append(h("div", { class: "msg warn" }, n));
   if (r.fixes && r.fixes.length) box.append(h("div", { class: "msg ok" }, T("Αυτόματες διορθώσεις (πόσες γραμμές/τιμές):", "Automatic repairs (rows/values):"), h("ul", { class: "errs" }, ...r.fixes.map((f: any) => h("li", {}, `${f.what}: ${num(f.count)}`)))));
   if (r.dupSkipped) box.append(h("div", { class: "msg ok" }, T(`Αφέθηκαν έξω ${num(r.dupSkipped)} διπλές γραμμές (δες «Διπλές εγγραφές» πιο πάνω).`, `${num(r.dupSkipped)} duplicate rows were left out (see “Duplicate rows” above).`)));
-  if (r.rowsSkipped) box.append(h("div", { class: "msg warn" }, T(`Παραλείφθηκαν ${num(r.rowsSkipped)} γραμμές που δεν διορθώνονται (δεν θα εισαχθούν):`, `${num(r.rowsSkipped)} rows that cannot be repaired were left out (they will not be imported):`), h("ul", { class: "errs" }, ...r.skipped.slice(0, 100).map((e: string) => h("li", {}, e)))));
+  if (r.rowsSkipped) box.append(h("div", { class: "msg warn" }, T(`Παραλείφθηκαν ${num(r.rowsSkipped)} γραμμές που δεν διορθώνονται (δεν θα εισαχθούν):`, `${num(r.rowsSkipped)} rows that cannot be repaired were left out (they will not be imported):`), h("ul", { class: "errs" }, ...r.skipped.map((e: string) => h("li", {}, e)))));
   if (r.errors.length) box.append(h("div", { class: "msg bad" }, T("Δεν θα γραφτεί ΤΙΠΟΤΑ μέχρι να διορθωθούν τα λάθη (είτε αποθηκεύεται όλο είτε τίποτα):", "NOTHING will be written until the errors are fixed (everything or nothing is saved):"), " ", copyBtn(() => r.errors.slice(0, 200).join("\n")), errorGroups(r.errors)));
   if (r.applied) box.append(h("div", { class: "msg ok" }, T("✔ Οι αλλαγές γράφτηκαν. ", "✔ The changes were written. ") + (r.verified || ""),
     r.backup ? h("div", { class: "small" }, T("Αντίγραφο ασφαλείας των αρχικών αρχείων: ", "Backup of the original files: ") + r.backup, " ", folderBtn(r.backup)) : "",
@@ -2068,7 +2087,7 @@ function viewAdapt(m: HTMLElement) {
       h("button", { class: "btn", onclick: async () => { const f = await cm.pickFolder(T("Φάκελος Data του CM0102", "Data folder of CM0102"), a.game || undefined); if (f) { a.game = f; localStorage.setItem("cm.adaptGame", f); a.plan = null; a.res = null; render(); } } }, T("Επιλογή φακέλου…", "Choose Folder…")),
       a.game && h("button", { class: "btn", onclick: () => { a.game = ""; localStorage.removeItem("cm.adaptGame"); a.plan = null; render(); } }, T("Καθαρισμός", "Clear"))),
     h("div", { class: "row" }, h("button", { class: "btn primary", disabled: !a.src, onclick: async () => {
-      a.err = ""; a.res = null; a.off = {}; a.shown = 150;
+      a.err = ""; a.res = null; a.off = {}; longListReset("adapt");
       try { a.plan = await core("adaptPlan", T("Ανάλυση ονομάτων…", "Analysing the names…"), a.src, a.game || undefined); } catch (e: any) { a.plan = null; a.err = e.message; }
       render();
     } }, T("Ανάλυση", "Analyse")))));
@@ -2086,12 +2105,11 @@ function viewAdapt(m: HTMLElement) {
     p.missing > 150 && h("div", { class: "msg warn" }, T("Πολλά ονόματα λείπουν: πιθανόν η βάση φτιάχτηκε για δικό της exe (π.χ. Saturn, ρετρό βάσεις). Η προσαρμογή τη φέρνει στα ονόματα του απλού CM0102, όχι στον δικό της exe.", "Many names are missing: the database was probably made for an exe of its own (e.g. Saturn, retro databases). This brings it to the names of the plain CM0102, not to its own exe.")),
     p.unresolved.length > 0 && h("div", { class: "msg warn" }, T("Δεν γίνονται εδώ (μένουν στο «Fix names» του CM Start Year, που αλλάζει τον exe): ", "Not possible here (left to CM Start Year's \"Fix names\", which changes the exe): "), p.unresolved.slice(0, 12).join(", ") + (p.unresolved.length > 12 ? ` … +${p.unresolved.length - 12}` : "")),
     p.items.length > 0 && h("div", { class: "tablewrap" }, h("table", { class: "adtable" }, h("thead", {}, h("tr", {}, ...[T("Τι", "Kind"), T("Όνομα που ψάχνει ο exe", "Name The Exe Looks For"), T("Ενέργεια", "Action"), T("Λεπτομέρειες", "Details"), T("Ναι", "Do")].map(x => h("th", {}, x)))),
-      h("tbody", {}, ...p.items.slice(0, a.shown).map((it: any) => h("tr", {},
+      longRows("tbody", {}, p.items, (it: any) => h("tr", {},
         h("td", {}, it.kind), h("td", {}, it.name),
         h("td", {}, it.action === "add" && it.kind === "nation" ? T("νέο έθνος + 2 εθνικές", "new nation + 2 teams") : it.action === "add" && it.kind === "club" ? T("νέος άδειος σύλλογος", "new empty club") : it.action === "add" ? T("νέα άδεια εγγραφή", "new empty row") : it.action === "rename" ? T("μετονομασία «", "rename \"") + (it.target?.name ?? "") + (lang === "el" ? "»" : "\"") : it.action === "filler" ? T("άδειος σύλλογος «", "empty club \"") + (it.target?.name ?? "") + (lang === "el" ? "»" : "\"") : T("δεν γίνεται", "cannot")),
         h("td", { class: "d" }, it.reason),
-        h("td", {}, (it.action === "rename" || it.action === "filler" || (it.action === "add" && (it.kind === "nation" || it.kind === "club"))) ? h("input", { type: "checkbox", checked: on(it), onchange: (e: any) => { a.off[it.id] = e.target.checked; } }) : ""))))),
-      p.items.length > a.shown && h("div", { class: "row" }, h("button", { class: "btn", onclick: () => { a.shown += 300; render(); } }, T(`Εμφάνιση περισσότερων (${p.items.length - a.shown})`, `Show More (${p.items.length - a.shown})`)))),
+        h("td", {}, (it.action === "rename" || it.action === "filler" || (it.action === "add" && (it.kind === "nation" || it.kind === "club"))) ? h("input", { type: "checkbox", checked: on(it), onchange: (e: any) => { a.off[it.id] = e.target.checked; } }) : "")), "adapt"))),
     h("p", { class: "d" }, T("Μια μετονομασία που κλείνεις γίνεται νέα άδεια εγγραφή (σύλλογοι: μένει όπως είναι). Μετονομάζονται μόνο εγγραφές της ίδιας χώρας με τις ίδιες λέξεις· οι σύλλογοι παίρνουν μόνο άδειες θέσεις χωρίς παίκτες.", "A rename that you turn off becomes a new empty row (clubs: left as they are). Only rows of the same nation with the same words are renamed; clubs only take empty places that have no players."))));
   if (p.text.length) m.append(h("div", { class: "card" }, h("h3", {}, T("Αρχεία κειμένου του παιχνιδιού", "Text Files Of The Game")),
     h("p", { class: "d" }, T(`Από τον φάκελο του CM0102: ${p.text.filter((x: any) => x.status === "copy").length} αντικαθίστανται (άλλο μέγεθος), ${p.text.filter((x: any) => x.status === "new").length} λείπουν από τη βάση, ${p.text.filter((x: any) => x.status === "same").length} είναι ήδη ίδια.`,
@@ -2133,7 +2151,7 @@ function viewAdapt(m: HTMLElement) {
   if (r) m.append(h("div", { class: "card" }, h("div", { class: "msg ok" }, T(`✔ Έτοιμα ${r.written.length} αρχεία στο ${r.outDir}: ${r.added.comps} νέες διοργανώσεις, ${r.added.awards} βραβεία, ${r.added.colours} χρώματα, ${r.renamed} μετονομασίες, ${r.fillers} σύλλογοι, ${r.moved} σύλλογοι μετακινήθηκαν σε νέα πρωταθλήματα, ${r.nations} έθνη, ${r.activated || 0} έθνη ενεργοποιήθηκαν (πήραν ήπειρο), ${r.clubs} νέοι σύλλογοι.` + (r.exe ? ` Exe: ${r.exe.off} διοργανώσεις κλειστές${r.exe.note ? " (" + r.exe.note + ")" : ""}.` : ""), `✔ ${r.written.length} files ready in ${r.outDir}: ${r.added.comps} new competitions, ${r.added.awards} awards, ${r.added.colours} colours, ${r.renamed} renames, ${r.fillers} clubs, ${r.moved} clubs moved into new leagues, ${r.nations} nations, ${r.activated || 0} nations switched on (given a continent), ${r.clubs} new clubs.` + (r.exe ? ` Exe: ${r.exe.off} competitions switched off${r.exe.note ? " (" + r.exe.note + ")" : ""}.` : ""))),
     h("p", { class: "d" }, T("Τα αρχεία της βάσης είναι στον φάκελο «Data» μέσα στον φάκελο αποτελέσματος και το νέο exe δίπλα στο Data. Αντίγραψέ τα στο παιχνίδι ή χρησιμοποίησε τον φάκελο Data ως βάση. Η αναφορά είναι στο «adapt report.txt».", "The database files are in a \"Data\" folder inside the result folder and the new exe sits beside Data. Copy them into the game or use the Data folder as the database. The report is in \"adapt report.txt\".")),
     h("div", { class: "row wrap" }, h("button", { class: "btn", onclick: () => cm.open(r.outDir) }, T("Εμφάνιση φακέλου", "Show The Folder")), h("button", { class: "btn", onclick: () => openDb(r.dataDir) }, T("Άνοιγμα ως βάση", "Open As Database"))),
-    h("pre", { class: "log" }, r.report.slice(0, 400).join("\n") + (r.report.length > 400 ? `\n… +${r.report.length - 400}` : ""))));
+    h("pre", { class: "log scroll" }, r.report.join("\n"))));
 }
 
 // ---------------------------------------------------------------- guide tab
@@ -2262,10 +2280,10 @@ function viewHelp(m: HTMLElement) {
 }
 
 // ---------------------------------------------------------------- import helpers: file, duplicates, unknown names, grouped errors
-function resetImport() { dupShown = 100; dupQuery = ""; state.report = null; state.annotated = null; state.skipRows = null; state.aliases = {}; state.dupTicks = {}; }
+function resetImport() { longListReset("importdups"); dupQuery = ""; state.report = null; state.annotated = null; state.skipRows = null; state.aliases = {}; state.dupTicks = {}; }
 function setImportFile(f: string) { state.importFile = f; resetImport(); state.lastDir = dirOf(f) || state.lastDir; state.tab = "import"; render(); }
 
-let dupShown = 100, dupQuery = "";
+let dupQuery = "";
 let undoMsg: any = null;
 /** puts the files back that this write replaced (after a confirmation click) */
 function undoBtn(_backup: string): HTMLElement {
@@ -2278,19 +2296,15 @@ function dupCard(r: any, rerun: () => void): HTMLElement {
   const groups: any[] = q ? all.filter(g => g.rows.some((x: any) => x.summary.toLowerCase().includes(q) || String(x.row) === q)) : all;
   const kept = (row: any) => state.dupTicks[row.row] ?? row.kept;
   const applyTicks = () => { state.skipRows = all.flatMap(g => g.rows.filter((x: any) => !kept(x)).map((x: any) => x.row)); rerun(); };
-  const shown = groups.slice(0, dupShown);
   return h("div", { class: "card" }, h("h3", {}, T(`Διπλές εγγραφές στο αρχείο (${num(groups.length)} ομάδες)`, `Duplicate rows in the file (${num(groups.length)} groups)`)),
     h("p", { class: "d" }, T("Οι γραμμές κάθε ομάδας φαίνονται να είναι το ίδιο άτομο (ίδιο staff_id ή ίδιο όνομα + ημερομηνία γέννησης + έθνος). Από προεπιλογή κρατιέται η πρώτη. Διάλεξε ποιες γραμμές θα κρατήσεις (μπορείς και όλες) και πάτα «Εφαρμογή επιλογών».", "The rows of each group look like the same person (same staff_id, or same name + date of birth + nation). By default the first one is kept. Choose which rows to keep (you can keep all of them) and press “Apply choices”.")),
     h("div", { class: "row wrap" },
       h("button", { class: "btn small", onclick: () => { for (const g of all) g.rows.forEach((x: any, i: number) => { state.dupTicks[x.row] = i === 0; }); render(); } }, T("Μόνο η πρώτη παντού", "Only the first everywhere")),
       h("button", { class: "btn small", onclick: () => { for (const g of all) for (const x of g.rows) state.dupTicks[x.row] = true; render(); } }, T("Κράτα όλες (και τις δύο)", "Keep all (both)")),
       h("button", { class: "btn primary small", onclick: applyTicks }, T("Εφαρμογή επιλογών", "Apply choices"))),
-    h("input", { type: "text", class: "efilter", value: dupQuery, placeholder: T("Αναζήτηση ονόματος ή αριθμού γραμμής…", "Search name or row number…"), onchange: (e: any) => { dupQuery = e.target.value; dupShown = 100; render(); } }),
-    h("div", { class: "dups" }, ...shown.map(g => h("div", { class: "dupgroup" }, h("div", { class: "d" }, (g.reason === "same staff_id" ? T("Ίδιο staff_id", "Same staff_id") : T("Ίδιο όνομα, ημερομηνία γέννησης, έθνος", "Same name, date of birth, nation"))),
-      ...g.rows.map((x: any) => h("label", { class: "opt" }, h("input", { type: "checkbox", checked: kept(x), onchange: (e: any) => { state.dupTicks[x.row] = e.target.checked; } }), h("div", {}, `${T("γραμμή", "row")} ${x.row}: ${x.summary}`)))))),
-    groups.length > shown.length ? h("div", { class: "row wrap" }, h("span", { class: "d" }, T(`Εμφανίζονται ${num(shown.length)} από ${num(groups.length)} ομάδες.`, `Showing ${num(shown.length)} of ${num(groups.length)} groups.`)),
-      h("button", { class: "btn small", onclick: () => { dupShown += 200; render(); } }, T("Εμφάνιση 200 ακόμα", "Show 200 more")),
-      h("button", { class: "btn small", onclick: () => { dupShown = groups.length; render(); } }, T("Εμφάνιση όλων", "Show all"))) : "");
+    h("input", { type: "text", class: "efilter", value: dupQuery, placeholder: T("Αναζήτηση ονόματος ή αριθμού γραμμής…", "Search name or row number…"), onchange: (e: any) => { dupQuery = e.target.value; render(); } }),
+    h("div", { class: "dups" }, longRows("div", {}, groups, (g: any) => h("div", { class: "dupgroup" }, h("div", { class: "d" }, (g.reason === "same staff_id" ? T("Ίδιο staff_id", "Same staff_id") : T("Ίδιο όνομα, ημερομηνία γέννησης, έθνος", "Same name, date of birth, nation"))),
+      ...g.rows.map((x: any) => h("label", { class: "opt" }, h("input", { type: "checkbox", checked: kept(x), onchange: (e: any) => { state.dupTicks[x.row] = e.target.checked; } }), h("div", {}, `${T("γραμμή", "row")} ${x.row}: ${x.summary}`)))), "importdups", q)));
 }
 
 function unknownCard(r: any, rerun: () => void): HTMLElement {
@@ -2322,7 +2336,7 @@ function errorGroups(errors: string[]): HTMLElement {
     for (const [key, items] of sorted) {
       const its = f ? items.filter(x => x.toLowerCase().includes(f)) : items;
       if (!its.length) continue;
-      body.append(h("details", { class: "eg", open: sorted.length <= 3 || f ? "" : undefined }, h("summary", {}, `${key}  ×${num(its.length)}`), h("ul", { class: "errs" }, ...its.slice(0, 200).map(x => h("li", {}, x)), its.length > 200 ? h("li", {}, `… +${its.length - 200}`) : "")));
+      body.append(h("details", { class: "eg", open: sorted.length <= 3 || f ? "" : undefined }, h("summary", {}, `${key}  ×${num(its.length)}`), longRows("ul", { class: "errs" }, its, x => h("li", {}, x))));
     }
     for (const g of general) if (!f || g.toLowerCase().includes(f)) body.append(h("div", { class: "d" }, g));
   };
@@ -2392,14 +2406,14 @@ function toolSections(m: HTMLElement, only: string[]) {
       h("select", { onchange: (e: any) => { t.dupKind = e.target.value; } }, ...[["players", T("Παίκτες", "Players")], ["nonplayers", "Staff"], ["staff", T("Όλα τα άτομα", "Everyone")]].map(([v, l]) => h("option", { value: v, selected: t.dupKind === v ? "" : undefined }, l))),
       h("button", { class: "btn primary", onclick: () => dupRun() }, T("Έλεγχος", "Check")),
       t.dup && !t.dup.error && t.dup.groups > 0 && h("button", { class: "btn", onclick: async () => { const f = await cm.pickSave(T("Λίστα διπλών", "List of duplicates"), inLastDir("duplicates.xlsx"), [{ name: "XLSX", extensions: ["xlsx"] }]); if (f) { state.lastDir = dirOf(f); await dupRun(f); toast(T("Η λίστα αποθηκεύτηκε.", "The list was saved."), { label: T("Εμφάνιση αρχείου", "Show file"), fn: () => cm.show(f) }); } } }, T("Εξαγωγή σε XLSX…", "Export to XLSX…"))),
-    t.dup && (t.dup.error ? errBox(t.dup.error) : h("div", {}, h("div", { class: "msg " + (t.dup.groups ? "warn" : "ok") }, t.dup.groups ? T(`Βρέθηκαν ${num(t.dup.groups)} ομάδες (${num(t.dup.people)} άτομα).`, `${num(t.dup.groups)} groups found (${num(t.dup.people)} people).`) + (t.dup.list.length > 500 ? T(" Εμφανίζονται οι 500 πρώτες ομάδες.", " The first 500 groups are shown.") : "") : T("✔ Δεν βρέθηκαν διπλές εγγραφές.", "✔ No duplicates found.")),
+    t.dup && (t.dup.error ? errBox(t.dup.error) : h("div", {}, h("div", { class: "msg " + (t.dup.groups ? "warn" : "ok") }, t.dup.groups ? T(`Βρέθηκαν ${num(t.dup.groups)} ομάδες (${num(t.dup.people)} άτομα).`, `${num(t.dup.groups)} groups found (${num(t.dup.people)} people).`) : T("✔ Δεν βρέθηκαν διπλές εγγραφές.", "✔ No duplicates found.")),
       t.delRes && (t.delRes.error ? errBox(t.delRes.error) : h("div", { class: "msg ok" }, T(`✔ Διαγράφηκαν ${num(t.delRes.removed)} άτομα. Αντίγραφο ασφαλείας: ${t.delRes.backup}`, `✔ ${num(t.delRes.removed)} people deleted. Backup: ${t.delRes.backup}`), undoBtn(t.delRes.backup))),
       t.dup.groups ? h("div", { class: "row wrap" },
         h("button", { class: "btn small", onclick: () => { for (const g of t.dup.list) g.people.forEach((p: any, i: number) => { t.dupDel[p.id] = i > 0; }); render(); } }, T("Επέλεξε για διαγραφή όλους εκτός από τον πρώτο κάθε ομάδας", "Select all but the first of every group")),
         h("button", { class: "btn small", onclick: () => { t.dupDel = {}; render(); } }, T("Καθαρισμός", "Clear")),
         twoStep(T(`Διαγραφή ${num(nDel)} επιλεγμένων`, `Delete ${num(nDel)} selected`), T("Σίγουρα; Πάτα ξανά", "Sure? Click again"), () => { if (nDel) void delApply(); })) : "",
       t.dup.groups ? h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["", "#", "staff_id", T("Όνομα", "Name"), T("Γέννηση", "Born"), T("Έθνος", "Nation"), T("Σύλλογος", "Club"), T("Ρόλος", "Role"), "CA"].map(x => h("th", {}, x)))),
-        h("tbody", {}, ...t.dup.list.slice(0, 500).flatMap((g: any, gi: number) => g.people.map((p: any) => h("tr", {}, h("td", {}, h("input", { type: "checkbox", checked: !!t.dupDel[p.id], onchange: (e: any) => { const on = e.target.checked; if (on && g.people.filter((q: any) => t.dupDel[q.id] && q.id !== p.id).length >= g.people.length - 1) { e.target.checked = false; return; } t.dupDel[p.id] = on; render(); } })), h("td", {}, String(gi + 1)), h("td", {}, String(p.id)), h("td", {}, p.name), h("td", {}, dmyUi(p.dob)), h("td", {}, p.nation), h("td", {}, p.club), h("td", {}, p.job), h("td", {}, String(p.ca)))))))) : ""))));
+        longRows("tbody", {}, t.dup.list.flatMap((g: any, gi: number) => g.people.map((p: any) => ({ g, gi, p }))), ({ g, gi, p }: any) => h("tr", {}, h("td", {}, h("input", { type: "checkbox", checked: !!t.dupDel[p.id], onchange: (e: any) => { const on = e.target.checked; if (on && g.people.filter((q: any) => t.dupDel[q.id] && q.id !== p.id).length >= g.people.length - 1) { e.target.checked = false; return; } t.dupDel[p.id] = on; render(); } })), h("td", {}, String(gi + 1)), h("td", {}, String(p.id)), h("td", {}, p.name), h("td", {}, dmyUi(p.dob)), h("td", {}, p.nation), h("td", {}, p.club), h("td", {}, p.job), h("td", {}, String(p.ca))), "duplist"))) : ""))));
   }
   if (only.includes("similar")) {
   // 3b. similar names
@@ -2419,14 +2433,14 @@ function toolSections(m: HTMLElement, only: string[]) {
     h("div", { class: "row wrap" },
       h("button", { class: "btn primary", onclick: () => { t.simDel = {}; t.simRes = null; void simRun(); } }, T("Αναζήτηση", "Search")),
       t.sim && !t.sim.error && t.sim.groups > 0 && h("button", { class: "btn", onclick: async () => { const f = await cm.pickSave(T("Λίστα παρόμοιων", "List of similar names"), inLastDir("similar_names.xlsx"), [{ name: "XLSX", extensions: ["xlsx"] }]); if (f) { state.lastDir = dirOf(f); await simRun(f); toast(T("Η λίστα αποθηκεύτηκε.", "The list was saved.")); } } }, T("Αποθήκευση λίστας (XLSX)", "Save list (XLSX)"))),
-    t.sim && (t.sim.error ? errBox(t.sim.error) : h("div", { class: "row wrap" }, h("div", { class: "msg grow " + (t.sim.groups ? "warn" : "ok") }, t.sim.groups ? T(`Βρέθηκαν ${num(t.sim.groups)} ομάδες (${num(t.sim.people)} άτομα).`, `${num(t.sim.groups)} groups found (${num(t.sim.people)} people).`) + (t.sim.list.length > 500 ? T(" Εμφανίζονται οι πρώτες 500· η λίστα XLSX τις έχει όλες.", " The first 500 are shown; the XLSX list has all of them.") : "") : T("✔ Δεν βρέθηκαν παρόμοια ονόματα.", "✔ No similar names found.")),
+    t.sim && (t.sim.error ? errBox(t.sim.error) : h("div", { class: "row wrap" }, h("div", { class: "msg grow " + (t.sim.groups ? "warn" : "ok") }, t.sim.groups ? T(`Βρέθηκαν ${num(t.sim.groups)} ομάδες (${num(t.sim.people)} άτομα).`, `${num(t.sim.groups)} groups found (${num(t.sim.people)} people).`) : T("✔ Δεν βρέθηκαν παρόμοια ονόματα.", "✔ No similar names found.")),
       t.sim.groups ? moveHistBox() : ""))));
   if (t.sim && !t.sim.error && simSrc.groups?.length) viewDupGroups(m, simSrc);
   }
   if (only.includes("compare")) {
   // 4. compare
   const cmpRun = async (out?: string) => {
-    if (!out && !t.keepRes) { t.cmpAllNew = false; t.cmpAllChanged = false; t.cmpSel = {}; t.cmpRes = null; t.cmpShown = 200; } t.keepRes = false;
+    if (!out && !t.keepRes) { t.cmpAllNew = false; t.cmpAllChanged = false; t.cmpSel = {}; t.cmpRes = null; longListReset("compare"); } t.keepRes = false;
     try { t.cmp = await core("compareDbs", T("Σύγκριση…", "Comparing…"), t.cmpDir, state.dir, t.cmpKind, out); } catch (e: any) { t.cmp = { error: e.message }; }
     render();
   };
@@ -2505,9 +2519,9 @@ function toolSections(m: HTMLElement, only: string[]) {
 const TBL_NAMES: [string, string, string][] = [["clubs", "Σύλλογοι", "Clubs"], ["nations", "Έθνη", "Nations"], ["club_comps", "Διοργανώσεις συλλόγων", "Club competitions"], ["nation_comps", "Διοργανώσεις εθνικών", "National competitions"],
   ["stadiums", "Γήπεδα", "Stadiums"], ["cities", "Πόλεις", "Cities"], ["officials", "Διαιτητές", "Officials"], ["colours", "Χρώματα", "Colours"]];
 function tableCompareCard(t: any): HTMLElement {
-  t.tblName ??= "clubs"; t.tblSel ??= new Set<string>(); t.tblShown ??= 200; t.tblFilter ??= ""; t.tblStatus ??= "CHANGED";
+  t.tblName ??= "clubs"; t.tblSel ??= new Set<string>(); t.tblFilter ??= ""; t.tblStatus ??= "CHANGED";
   const run = async () => {
-    t.tblSel = new Set<string>(); t.tblShown = 200; t.tblMsg = null;
+    t.tblSel = new Set<string>(); longListReset("tables"); t.tblMsg = null;
     try { t.tbl = await core("compareTable", T("Σύγκριση πίνακα…", "Comparing the table…"), t.cmpDir, state.dir, t.tblName); } catch (e: any) { t.tbl = { error: e.message }; }
     render();
   };
@@ -2524,7 +2538,7 @@ function tableCompareCard(t: any): HTMLElement {
   const tb = t.tbl;
   const rows: any[] = tb && !tb.error ? tb.rows : [], q = String(t.tblFilter).trim().toLowerCase();
   const list = rows.filter(r => (!t.tblStatus || r.status === t.tblStatus) && (!q || r.name.toLowerCase().includes(q) || r.diffs.some((d: any) => d.field.includes(q) || d.a.toLowerCase().includes(q))));
-  const shown = list.slice(0, t.tblShown), nSel = [...t.tblSel].filter((k: string) => rows.some(r => r.key === k && r.status === "CHANGED")).length;
+  const nSel = [...t.tblSel].filter((k: string) => rows.some(r => r.key === k && r.status === "CHANGED")).length;
   const st = (x: string) => x === "CHANGED" ? T("Αλλαγμένο", "Changed") : x === "ONLY IN FIRST" ? T("Μόνο στην άλλη βάση", "Only in the other database") : T("Μόνο στην τρέχουσα", "Only in the current one");
   return h("div", { class: "card" }, h("h3", {}, T("Σύγκριση και συγχώνευση πινάκων", "Compare and merge tables")),
     h("p", { class: "d" }, T("Συγκρίνει τους πίνακες που δεν είναι άτομα (σύλλογοι, έθνη, διοργανώσεις, γήπεδα, πόλεις, διαιτητές, χρώματα) της βάσης που διάλεξες παραπάνω με την τρέχουσα, ανά γραμμή (με το όνομα). Κάθε σύνδεση φαίνεται με το όνομα αυτού που δείχνει. Η συγχώνευση περνά τις τιμές της άλλης βάσης στις γραμμές που υπάρχουν και στις δύο, με ένα αντίγραφο ασφαλείας· γραμμές που υπάρχουν μόνο στην άλλη βάση δεν προστίθενται (ένας νέος σύλλογος ή έθνος θέλει άτομα και ιστορικό από τις δικές του οθόνες). Σύλλογος που θα έβγαζε κατηγορία κάτω από τον σταθερό αριθμό ομάδων του παιχνιδιού δεν αλλάζει κατηγορία και αναφέρεται.",
@@ -2533,21 +2547,20 @@ function tableCompareCard(t: any): HTMLElement {
       h("select", { onchange: (e: any) => { t.tblName = e.target.value; t.tbl = null; render(); } }, ...TBL_NAMES.map(([v, el, en]) => h("option", { value: v, selected: t.tblName === v ? "" : undefined }, T(el, en)))),
       h("button", { class: "btn primary", disabled: !t.cmpDir, onclick: () => void run() }, T("Σύγκριση πίνακα", "Compare the table"))),
     t.tblMsg && (t.tblMsg.error ? errBox(t.tblMsg.error) : h("div", { class: "msg ok" }, T(`✔ Ενημερώθηκαν ${t.tblMsg.updated} γραμμές (${t.tblMsg.fields} τιμές). Αντίγραφο: ${t.tblMsg.backup}`, `✔ ${t.tblMsg.updated} rows updated (${t.tblMsg.fields} values). Backup: ${t.tblMsg.backup}`),
-      ...(t.tblMsg.skipped?.length ? [h("details", {}, h("summary", { class: "small" }, T(`Δεν άλλαξαν (${t.tblMsg.skipped.length})`, `Left as they were (${t.tblMsg.skipped.length})`)), h("ul", { class: "errs" }, ...t.tblMsg.skipped.slice(0, 100).map((x: string) => h("li", {}, x))))] : []))),
+      ...(t.tblMsg.skipped?.length ? [h("details", {}, h("summary", { class: "small" }, T(`Δεν άλλαξαν (${t.tblMsg.skipped.length})`, `Left as they were (${t.tblMsg.skipped.length})`)), h("ul", { class: "errs" }, ...t.tblMsg.skipped.map((x: string) => h("li", {}, x))))] : []))),
     tb && (tb.error ? errBox(tb.error) : h("div", {},
       h("div", { class: "grid stats" }, stat(tb.changed, T("με αλλαγές", "changed")), stat(tb.onlyA, T("μόνο στην άλλη", "only in the other")), stat(tb.onlyB, T("μόνο στην τρέχουσα", "only in the current")), stat(tb.same, T("ίδια", "identical"))),
       h("div", { class: "row wrap" },
-        h("select", { onchange: (e: any) => { t.tblStatus = e.target.value; t.tblShown = 200; render(); } }, ...[["CHANGED", st("CHANGED")], ["ONLY IN FIRST", st("ONLY IN FIRST")], ["ONLY IN CURRENT", st("ONLY IN CURRENT")], ["", T("Όλα", "All")]].map(([v, l]) => h("option", { value: v, selected: t.tblStatus === v ? "" : undefined }, l))),
-        h("input", { type: "text", class: "grow", value: t.tblFilter, placeholder: T("Φίλτρο ονόματος ή τιμής…", "Filter by name or value…"), onchange: (e: any) => { t.tblFilter = e.target.value; t.tblShown = 200; render(); } }),
+        h("select", { onchange: (e: any) => { t.tblStatus = e.target.value; render(); } }, ...[["CHANGED", st("CHANGED")], ["ONLY IN FIRST", st("ONLY IN FIRST")], ["ONLY IN CURRENT", st("ONLY IN CURRENT")], ["", T("Όλα", "All")]].map(([v, l]) => h("option", { value: v, selected: t.tblStatus === v ? "" : undefined }, l))),
+        h("input", { type: "text", class: "grow", value: t.tblFilter, placeholder: T("Φίλτρο ονόματος ή τιμής…", "Filter by name or value…"), onchange: (e: any) => { t.tblFilter = e.target.value; render(); } }),
         h("button", { class: "btn small", onclick: () => { for (const r of rows) if (r.status === "CHANGED") t.tblSel.add(r.key); render(); } }, T(`Επιλογή όλων των αλλαγμένων (${tb.changed})`, `Tick all changed (${tb.changed})`)),
         h("button", { class: "btn small", onclick: () => { t.tblSel = new Set(); render(); } }, T("Καθαρισμός", "Clear")),
         twoStep(T(`Εφαρμογή ${nSel} επιλεγμένων`, `Apply ${nSel} ticked`), T("Σίγουρα; Πάτα ξανά", "Sure? Click again"), () => { if (nSel) void merge([...t.tblSel]); }),
         twoStep(T(`Εφαρμογή όλων των αλλαγμένων (${tb.changed})`, `Apply all changed (${tb.changed})`), T("Σίγουρα; Πάτα ξανά", "Sure? Click again"), () => { if (tb.changed) void merge("all-changed"); })),
-      shown.length ? h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["", T("Όνομα", "Name"), T("Κατάσταση", "Status"), T("Τιμές: άλλη βάση | τρέχουσα", "Values: other | current")].map(x => h("th", {}, x)))),
-        h("tbody", {}, ...shown.map((r: any) => h("tr", {}, h("td", {}, r.status === "CHANGED" ? h("input", { type: "checkbox", checked: t.tblSel.has(r.key), onchange: (e: any) => { e.target.checked ? t.tblSel.add(r.key) : t.tblSel.delete(r.key); render(); } }) : ""),
-          h("td", {}, r.name), h("td", {}, st(r.status)), h("td", {}, r.diffs.map((d: any) => `${d.field}: ${d.a} | ${d.b}`).join("; ")))))))
-        : h("div", { class: "d" }, T("Καμία γραμμή.", "No rows.")),
-      list.length > shown.length ? h("div", { class: "row wrap" }, h("span", { class: "d" }, `${num(shown.length)} / ${num(list.length)}`), h("button", { class: "btn small", onclick: () => { t.tblShown += 300; render(); } }, T("Εμφάνιση περισσότερων", "Show more"))) : "")));
+      list.length ? h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["", T("Όνομα", "Name"), T("Κατάσταση", "Status"), T("Τιμές: άλλη βάση | τρέχουσα", "Values: other | current")].map(x => h("th", {}, x)))),
+        longRows("tbody", {}, list, (r: any) => h("tr", {}, h("td", {}, r.status === "CHANGED" ? h("input", { type: "checkbox", checked: t.tblSel.has(r.key), onchange: (e: any) => { e.target.checked ? t.tblSel.add(r.key) : t.tblSel.delete(r.key); render(); } }) : ""),
+          h("td", {}, r.name), h("td", {}, st(r.status)), h("td", {}, r.diffs.map((d: any) => `${d.field}: ${d.a} | ${d.b}`).join("; "))), "tables", [t.tblName, t.tblStatus, q].join("|"))))
+        : h("div", { class: "d" }, T("Καμία γραμμή.", "No rows.")))));
 }
 /** list of differences with check boxes: the ticked ones can be brought from the other database into the current one */
 function cmpTable(t: any, rerun: (out?: string) => Promise<void>): HTMLElement {
@@ -2555,7 +2568,7 @@ function cmpTable(t: any, rerun: (out?: string) => Promise<void>): HTMLElement {
   const q = t.cmpFilter.trim().toLowerCase();
   const byStatus = t.cmpStatus ? all.filter(x => x.status === t.cmpStatus) : all;
   const list = q ? byStatus.filter(x => x.name.toLowerCase().includes(q) || String(x.id) === q || x.summary.toLowerCase().includes(q)) : byStatus;
-  const shown = list.slice(0, t.cmpShown), nSel0 = all.filter(x => t.cmpSel[x.id] && usable(x)).length;
+  const nSel0 = all.filter(x => t.cmpSel[x.id] && usable(x)).length;
   const nNewListed = all.filter(x => x.status === "ONLY IN FIRST").length, nChgListed = all.filter(x => x.status === "CHANGED").length;
   const nSel = nSel0 + (t.cmpAllNew ? Math.max(0, t.cmp.removed - all.filter(x => x.status === "ONLY IN FIRST" && t.cmpSel[x.id]).length) : 0) + (t.cmpAllChanged ? Math.max(0, t.cmp.changed - all.filter(x => x.status === "CHANGED" && t.cmpSel[x.id]).length) : 0);
   const pick = (f: (x: any) => boolean, on: boolean) => { for (const x of all) if (usable(x) && f(x)) t.cmpSel[x.id] = on; render(); };
@@ -2572,14 +2585,13 @@ function cmpTable(t: any, rerun: (out?: string) => Promise<void>): HTMLElement {
       h("button", { class: "btn small", onclick: () => { t.cmpAllChanged = true; pick(x => x.status === "CHANGED", true); } }, T(`Όλοι οι αλλαγμένοι (${num(t.cmp.changed)})`, `All changed (${num(t.cmp.changed)})`)),
       h("button", { class: "btn small", onclick: () => { t.cmpAllNew = true; pick(x => x.status === "ONLY IN FIRST", true); } }, T(`Όλοι οι «μόνο στην άλλη» (${num(t.cmp.removed)})`, `All “only in the other” (${num(t.cmp.removed)})`)),
       h("button", { class: "btn small", onclick: () => { t.cmpAllNew = false; t.cmpAllChanged = false; pick(() => true, false); } }, T("Καθαρισμός επιλογής", "Clear selection")),
-      h("select", { onchange: (e: any) => { t.cmpStatus = e.target.value; t.cmpShown = 200; render(); } }, ...[["", T("Όλες οι διαφορές", "All differences")], ["ONLY IN FIRST", T("Μόνο στην άλλη βάση", "Only in the other database")], ["ADDED", T("Μόνο στην τρέχουσα", "Only in the current one")], ["CHANGED", T("Αλλαγές σε υπάρχοντες", "Changes to existing people")]].map(([v, l]) => h("option", { value: v, selected: t.cmpStatus === v ? "" : undefined }, l))),
-      h("input", { type: "text", class: "grow", value: t.cmpFilter, placeholder: T("Φίλτρο ονόματος, αριθμού ή τιμής…", "Filter by name, number or value…"), onchange: (e: any) => { t.cmpFilter = e.target.value; t.cmpShown = 200; render(); } }),
+      h("select", { onchange: (e: any) => { t.cmpStatus = e.target.value; render(); } }, ...[["", T("Όλες οι διαφορές", "All differences")], ["ONLY IN FIRST", T("Μόνο στην άλλη βάση", "Only in the other database")], ["ADDED", T("Μόνο στην τρέχουσα", "Only in the current one")], ["CHANGED", T("Αλλαγές σε υπάρχοντες", "Changes to existing people")]].map(([v, l]) => h("option", { value: v, selected: t.cmpStatus === v ? "" : undefined }, l))),
+      h("input", { type: "text", class: "grow", value: t.cmpFilter, placeholder: T("Φίλτρο ονόματος, αριθμού ή τιμής…", "Filter by name, number or value…"), onchange: (e: any) => { t.cmpFilter = e.target.value; render(); } }),
       twoStep(T(`Εφαρμογή ${nSel} επιλεγμένων στην τρέχουσα βάση`, `Apply ${nSel} selected to the current database`), T("Σίγουρα; Πάτα ξανά", "Sure? Click again"), () => { if (nSel) void doApply(); })),
-    t.cmpRes && (t.cmpRes.errors.length ? h("div", { class: "msg bad" }, T("ΤΙΠΟΤΑ δεν γράφτηκε:", "NOTHING was written:"), " ", copyBtn(() => t.cmpRes.errors.slice(0, 200).join("\n")), h("ul", { class: "errs" }, ...t.cmpRes.errors.slice(0, 30).map((e: string) => h("li", {}, e)))) :
-      h("div", { class: "msg ok" }, T(`✔ Ενημερώθηκαν ${t.cmpRes.updated}, προστέθηκαν ${t.cmpRes.created}. Αντίγραφο ασφαλείας: ${t.cmpRes.backup}`, `✔ ${t.cmpRes.updated} updated, ${t.cmpRes.created} added. Backup: ${t.cmpRes.backup}`), ...((t.cmpRes.skipped || []).length ? [h("div", {}, T(`Παραλείφθηκαν ${t.cmpRes.skipped.length} (λάθος τιμές / πλήρη ρόστερ):`, `${t.cmpRes.skipped.length} skipped (invalid values / full rosters):`)), h("ul", { class: "errs" }, ...t.cmpRes.skipped.slice(0, 30).map((e: string) => h("li", {}, e)))] : []))),
-    shown.length ? h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["", "staff_id", T("Όνομα", "Name"), T("Κατάσταση", "Status"), T("Αλλαγές", "Details")].map(x => h("th", {}, x)))),
-      h("tbody", {}, ...shown.map((x: any) => h("tr", {}, h("td", {}, usable(x) ? h("input", { type: "checkbox", checked: !!t.cmpSel[x.id], onchange: (e: any) => { t.cmpSel[x.id] = e.target.checked; render(); } }) : ""), h("td", {}, String(x.id)), h("td", {}, x.name), h("td", {}, stName(x.status)), h("td", {}, x.summary)))))) : "",
-    list.length > shown.length ? h("div", { class: "row wrap" }, h("span", { class: "d" }, `${num(shown.length)} / ${num(list.length)}`), h("button", { class: "btn small", onclick: () => { t.cmpShown += 300; render(); } }, T("Εμφάνιση περισσότερων", "Show more"))) : "");
+    t.cmpRes && (t.cmpRes.errors.length ? h("div", { class: "msg bad" }, T("ΤΙΠΟΤΑ δεν γράφτηκε:", "NOTHING was written:"), " ", copyBtn(() => t.cmpRes.errors.slice(0, 200).join("\n")), h("ul", { class: "errs" }, ...t.cmpRes.errors.map((e: string) => h("li", {}, e)))) :
+      h("div", { class: "msg ok" }, T(`✔ Ενημερώθηκαν ${t.cmpRes.updated}, προστέθηκαν ${t.cmpRes.created}. Αντίγραφο ασφαλείας: ${t.cmpRes.backup}`, `✔ ${t.cmpRes.updated} updated, ${t.cmpRes.created} added. Backup: ${t.cmpRes.backup}`), ...((t.cmpRes.skipped || []).length ? [h("div", {}, T(`Παραλείφθηκαν ${t.cmpRes.skipped.length} (λάθος τιμές / πλήρη ρόστερ):`, `${t.cmpRes.skipped.length} skipped (invalid values / full rosters):`)), h("ul", { class: "errs" }, ...t.cmpRes.skipped.map((e: string) => h("li", {}, e)))] : []))),
+    list.length ? h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["", "staff_id", T("Όνομα", "Name"), T("Κατάσταση", "Status"), T("Αλλαγές", "Details")].map(x => h("th", {}, x)))),
+      longRows("tbody", {}, list, (x: any) => h("tr", {}, h("td", {}, usable(x) ? h("input", { type: "checkbox", checked: !!t.cmpSel[x.id], onchange: (e: any) => { t.cmpSel[x.id] = e.target.checked; render(); } }) : ""), h("td", {}, String(x.id)), h("td", {}, x.name), h("td", {}, stName(x.status)), h("td", {}, x.summary)), "compare", [t.cmpStatus, q].join("|")))) : "");
 }
 function dmyUi(v: string): string { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? `${m[3]}/${m[2]}/${m[1]}` : v; }
 

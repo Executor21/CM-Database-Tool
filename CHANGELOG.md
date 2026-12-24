@@ -2,6 +2,13 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.6
+- **Fix, Names In The Exe:** a new name for the award "French Second Division Team of the Week" also changed 4 bytes of the game's code (file address 0xc61dd, the seeding of the South American cups). That address and 15 others that only looked like a name are out of the list.
+- **Lists open whole, with a scroll bar.** The boxes for nation, club, stadium, city, person and competition show every name, at the one chosen now (they stopped at 300 names and showed only what matched the text in the box). Typing makes the list shorter; the arrow keys, Page Up / Page Down and Enter work too.
+- **No more pages or "Show More".** Players, staff, clubs, stadiums, cities, awards, officials, nations, competitions, duplicates and similar names, both comparisons, Adapt To CM0102 and the duplicate rows and errors of an import are one list each, also with 150,000 people. Shift+click selects a range anywhere in the list.
+- A list stays where it was after you open a row, tick a box or save.
+- Built on cm0102-core 1.6.
+
 ## 6.5
 - **Fix: Republic Of Ireland Crash In Old Databases** (Leinster Senior Cup). Run Adapt To CM0102 again on the old database to get it.
 - **Fix: Brazilian Cup Error 974 In 77-78.**
