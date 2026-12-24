@@ -2,6 +2,18 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.5
+- **Fix: Republic Of Ireland Crash In Old Databases** (Leinster Senior Cup). Run Adapt To CM0102 again on the old database to get it.
+- **Fix: Brazilian Cup Error 974 In 77-78.**
+- **Fix, Adapt To CM0102:** the players and staff of the national teams, rivals and winners follow the national teams when clubs are added. Open As Database opens the folder that was written.
+- **Fix, deleting or merging people:** the likes and dislikes of the others, and the preferred players of managers, still point to the right people.
+- **Fix, bulk edit:** plus and minus leave the random potentials (-1, -2) and random attributes (0) alone.
+- **Fix:** when another database is opened, or people are merged, deleted or restored, no list, selection or unsaved edit of the old one stays on a screen. Merges and deletes ask you to save your changes first.
+- **Fix:** saving a club or competition no longer changes a rival or winner that has the same name as another team; impossible dates are refused; csv files with quoted texts are read correctly; an undo after saving a city works.
+- **Fix, names in the exe:** a new name for the Belgian Third Division, the Swedish Second Division or the Portuguese Second Division B no longer renames another competition as well.
+- Drop the Data folder (or its index.dat) on the window to open it. Drag and drop also works in the Windows 7 build.
+- Built on cm0102-core 1.4.
+
 ## 6.4
 - **cm0102-core 1.3** (shared library). Adapt To CM0102 and Re-slot count the clubs from index.dat (the 1-3 extra rows after the clubs of October 2003, October 2004 (2004T), Summer 2004 and September 2005 are not clubs: they are left out of the result and the report says so; the 67 other databases give the same result as before). The text (Windows-1252) and the dates of the database code now use the shared code of the library. Checked on the 71 databases: load, round trip, every export, Check, Fix and Adapt give the same results as 6.3.
 

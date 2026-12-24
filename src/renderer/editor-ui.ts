@@ -7,6 +7,7 @@ interface CM {
   onDrop(fn: (p: string) => void): void;
   call(fn: string, ...args: unknown[]): Promise<{ ok: boolean; result?: any; error?: string }>;
   open(p: string): Promise<string>;
+  url(u: string): Promise<unknown>;
   onProgress(fn: (p: { stage: string; done: number; total: number }) => void): void;
   version(): Promise<string>;
   menuState(st: { lang: string; theme: string }): void;
@@ -279,7 +280,10 @@ const NAV = (): [string, NavItem[]][] => [
 function go(tab: typeof state.tab) {
   if (tab === state.tab) return;
   state.tab = tab; state.cur = null; state.ptab = "main"; state.creating = null; state.errors = [];
-  render();
+  render(); loadTab(tab);
+}
+/** reads what a screen shows, when it is not there yet */
+function loadTab(tab: typeof state.tab) {
   if ((tab === "players" || tab === "nonplayers") && state.info && !state.list[tab].res) search(tab, 0);
   if (tab === "clubs" && state.info && (!clubState.res || clubState.ver !== dataVer)) void refreshClubScreen();
   if (tab === "world" && state.info) worldLoad();
@@ -310,7 +314,28 @@ function render() {
   refreshSaveBar();
 }
 
-function resetAfterPeopleChange() { peopleIdx = null; for (const k of ["players", "nonplayers"] as Kind[]) { state.list[k].res = null; state.list[k].sel.clear(); } state.cur = null; dupState.groups = null; dupSrc.groups = null; }
+/** after people were added, deleted or merged: staff numbers may have moved, so every list and selection that holds them is dropped */
+function resetAfterPeopleChange() {
+  peopleIdx = null; nameCache.clear(); histSel = { sid: -1, set: new Set(), last: -1 }; state.cur = null; dupState.groups = null;
+  for (const k of ["players", "nonplayers"] as Kind[]) { state.list[k].res = null; state.list[k].sel.clear(); }
+  for (const g of [dupSrc, simSrc]) { g.groups = null; g.sel.clear(); g.last = -1; }
+  Object.assign(loansState, { data: null, edit: null, errors: [], now: null }); loansState.sel.clear();
+  Object.assign(state.tools, { dup: null, dupDel: {}, sim: null, simDel: {}, cmp: null, cmpSel: {}, idx: null, q: null });
+}
+/** another database (or the same one read again): nothing of the old one stays on any screen */
+function resetForDb() {
+  resetEdits(); resetAfterPeopleChange(); dataVer++; stadiumLk = null;
+  for (const k of ["players", "nonplayers"] as Kind[]) state.list[k].offset = 0;
+  Object.assign(clubState, { ver: -1, offset: 0, res: null, cur: null, draft: {}, divisions: [], errors: [] });
+  Object.assign(kitState, { cid: -1, data: null, draft: {}, stadium: "" });
+  Object.assign(worldState, { nations: [], comps: { club: [], nation: [] }, cur: null, draft: {}, hist: null, teams: [], errors: [] });
+  Object.assign(moreState, { weather: [], list: [], cur: null, draft: {}, hist: null, errors: [] });
+  checkState.res = null; checkState.pick.clear(); bkState.list = []; bkState.log = [];
+  Object.assign(state.tools, { repair: null, backups: null, restore: null, delRes: null, simRes: null, cmpRes: null, keepRes: false, pruneRes: null, tbl: null, tblSel: new Set<string>(), tblMsg: null });
+  state.skipRows = null; state.dupTicks = {};
+}
+/** unsaved changes belong to staff numbers: nothing may renumber the people under them */
+function savedFirst(): boolean { if (!dirtyCount()) return true; toast(T("Αποθήκευσε ή ακύρωσε πρώτα τις αλλαγές.", "Save or discard your changes first.")); return false; }
 // ---------------------------------------------------------------- undo
 let undoInfo: { id: string; when: string; action: string; summary: string } | null = null;
 async function refreshUndo() { try { undoInfo = state.dir ? await core("edUndoInfo", null, state.dir) : null; } catch { undoInfo = null; } renderNav(); }
@@ -321,10 +346,9 @@ async function doUndo() {
   if (!(await ask(T(`Αναίρεση της αλλαγής της ${when}:\n${undoInfo.summary.slice(0, 400)}\n\nΤα αρχεία γυρίζουν όπως ήταν πριν από αυτή. Η τωρινή κατάσταση κρατιέται σε αντίγραφο.`,
     `Undo the change of ${when}:\n${undoInfo.summary.slice(0, 400)}\n\nThe files go back to how they were before it. The current state is kept in a backup.`), T("Αναίρεση", "Undo"), T("Άκυρο", "Cancel")))) return;
   try {
-    const r = await core("edUndo", T("Αναίρεση…", "Undoing…"), state.dir, undoInfo.id); dataVer++;
+    const r = await core("edUndo", T("Αναίρεση…", "Undoing…"), state.dir, undoInfo.id); resetEdits();
     toast(T(`Αναιρέθηκε: ${r.undone.summary.slice(0, 120)}`, `Undone: ${r.undone.summary.slice(0, 120)}`));
-    const keepTab = state.tab; await openDb(state.dir); state.tab = keepTab; clubState.res = null; loansState.data = null;
-    await refreshUndo(); go("db"); if (keepTab !== "db") go(keepTab);
+    await openDb(state.dir);
   } catch (e: any) { toast(e.message); await refreshUndo(); }
 }
 
@@ -453,14 +477,16 @@ async function openDb(dir: string) {
   if (dirtyCount() && !(await ask(T("Υπάρχουν αλλαγές που δεν σώθηκαν. Να χαθούν;", "There are unsaved changes. Discard them?")))) return;
   try {
     const info = await core("dbInfo", T("Έλεγχος βάσης…", "Checking the database…"), dir);
+    const club = dir === state.dir ? clubState.cur?.club_id : undefined;   // read again: the open club stays open
+    resetForDb();
     state.dir = dir; state.info = info; localStorage.setItem("cm.dir", dir); state.report = null; state.annotated = null; if (!state.blank.src) state.blank.src = dir;
     state.lookups = await core("edLookups", null, dir);
     state.nameIdx = await core("edNameIndexCheck", null, dir);
     state.orphans = await core("edOrphans", null, dir);
     undoInfo = await core("edUndoInfo", null, dir).catch(() => null);
-    resetEdits(); for (const k of ["players", "nonplayers"] as Kind[]) { state.list[k].res = null; state.list[k].sel.clear(); }
+    if (club !== undefined) clubState.cur = await core("edClubGet", null, dir, club).catch(() => null);
   } catch (e: any) { state.info = null; toast(T("Η βάση δεν φορτώθηκε: ", "The database could not be loaded: ") + e.message); }
-  render();
+  render(); loadTab(state.tab);
 }
 function resetEdits() { state.pending.clear(); state.histEdit.clear(); state.cur = null; state.creating = null; state.errors = []; state.newDraft = {}; }
 function stat(n: number | string, l: string, cls = "") { return h("div", { class: "stat " + cls }, h("div", { class: "n" }, typeof n === "number" ? num(n) : n), h("div", { class: "l" }, l)); }
@@ -716,9 +742,8 @@ async function doDelete(kind: Kind) {
     const r = await core("edDelete", T("Διαγραφή και επαλήθευση…", "Deleting and verifying…"), state.dir, [...sel]);
     logged("delete", `Deleted ${r.removed} people (staff_id ${[...sel].slice(0, 20).join(", ")}${sel.size > 20 ? "…" : ""})`, r.backup);
     toast(T(`Διαγράφηκαν ${r.removed}. Αφαιρέθηκαν ${r.historyRemoved} γραμμές ιστορικού. Αντίγραφο: ${r.backup}`, `${r.removed} deleted, ${r.historyRemoved} history lines removed. Backup: ${r.backup}`));
-    sel.clear(); state.cur = null;
+    resetAfterPeopleChange();
     state.info = await core("dbInfo", null, state.dir);
-    for (const k of ["players", "nonplayers"] as Kind[]) state.list[k].res = null;
     await search(kind, state.list[kind].offset);
   } catch (e: any) { toast(e.message); render(); }
 }
@@ -1115,7 +1140,9 @@ function onMenu(a: string) {
   cm.onMenu(onMenu);
   cm.onAsk(async q => cm.answer(q.id, await askChoice(q.message, q.detail, q.buttons, q.defaultId, q.cancelId, q.type)));
   syncMenu();
-  cm.onDrop(p => { if (/\.(xlsx|csv)$/i.test(p)) { setImportFile(p); go("import"); render(); } else toast(T("Σύρε αρχείο .xlsx ή .csv.", "Drop an .xlsx or .csv file.")); });
+  cm.onDrop(p => { if (/\.(xlsx|csv)$/i.test(p)) { setImportFile(p); go("import"); render(); } else if (/[\\/]index\.dat$/i.test(p)) void openDb(p.replace(/[\\/]index\.dat$/i, ""));
+    else if (!/\.[a-z0-9]{2,4}$/i.test(p)) void openDb(p);   // a folder: the Data folder of a database
+    else toast(T("Σύρε αρχείο .xlsx ή .csv, ή τον φάκελο Data.", "Drop an .xlsx or .csv file, or the Data folder.")); });
   cm.version().then(v => { appVersion = v; }).catch(() => {});
   document.documentElement.lang = lang;
   render();
@@ -1300,6 +1327,7 @@ function worldPanel(): HTMLElement {
       const hist = worldState.hist ? worldState.hist.map(x => ({ year: x.year, winner: x.winner, runner_up: x.runner_up, third: x.third })) : undefined;
       const r = isNation ? await core("edNationSave", T("Αποθήκευση…", "Saving…"), state.dir, c.nation_id, d) : await core("edCompSave", T("Αποθήκευση…", "Saving…"), state.dir, worldState.sub, c.comp_id, d, hist);
       if (!r.ok) { worldState.errors = r.errors; render(); return; }
+      worldState.teams = [];   // a national team may have a new name
       logged(isNation ? "nation" : "competition", `${c.name}: ${[...Object.entries(d).map(([k, v]) => `${k}=${v}`), ...(hist ? [`history (${hist.length} years)`] : [])].join(", ")}`, r.backup);
       toast(T("Αποθηκεύτηκε. Αντίγραφο: ", "Saved. Backup: ") + r.backup);
       state.lookups = await core("edLookups", null, state.dir); clubState.divisions = [];
@@ -1497,6 +1525,7 @@ function viewDupGroups(m: HTMLElement, src: DupSrc) {
       src.last = gi; render();
     } });
     const keepBtn = (p: any) => h("button", { class: "btn small primary", onclick: async () => {
+      if (!savedFirst()) return;
       const others = g.filter((x: any) => x.staff_id !== p.staff_id).map((x: any) => x.staff_id);
       if (!(await ask(T(`Να μείνει ο ${p.name} (staff_id ${p.staff_id}) και να διαγραφούν οι ${others.join(", ")};${dupState.move ? " Το ιστορικό τους μεταφέρεται σε αυτόν." : ""}`, `Keep ${p.name} (staff_id ${p.staff_id}) and delete ${others.join(", ")}?${dupState.move ? " Their history is moved to the one kept." : ""}`)))) return;
       try {
@@ -1525,6 +1554,7 @@ function dupBulkBar(src: DupSrc): HTMLElement {
   const run = async (which: number) => {
     const groups = [...sel].sort((a, b) => a - b).map(i => G[i]).filter(Boolean);
     const ok = groups.filter(g => g.length > which);
+    if (!savedFirst()) return;
     const del = ok.reduce((n, g) => n + g.length - 1, 0);
     if (!ok.length) { toast(T("Καμία επιλεγμένη ομάδα δεν έχει τόσα άτομα.", "No selected group has that many people.")); return; }
     if (!(await ask(T(`Σε ${num(ok.length)} ομάδες θα μείνει ο ${which ? "2ος" : "1ος"} (κατά staff_id, όπως οι στήλες) και θα διαγραφούν ${num(del)} άτομα.${dupState.move ? " Το ιστορικό τους μεταφέρεται σε αυτόν που μένει." : ""} Συνέχεια;`,
@@ -1610,6 +1640,10 @@ function clubKitPanel(c: any): HTMLElement {
     Promise.all([core("edClubExtras", null, state.dir, c.club_id), people(), stadiumLookups()]).then(([d]) => { kitState.data = d; render(); }).catch(e => toast(e.message));
     box.append(h("div", { class: "small" }, T("Φόρτωση…", "Loading…"))); return box;
   }
+  if (!peopleIdx || !stadiumLk) {   // read again after a save elsewhere; what is typed here stays
+    Promise.all([people(), stadiumLookups()]).then(() => render()).catch(e => toast(e.message));
+    box.append(h("div", { class: "small" }, T("Φόρτωση…", "Loading…"))); return box;
+  }
   const d = kitState.data, dr = kitState.draft;
   const KL: Record<string, [string, string]> = { home_fg: ["Εντός: γράμματα", "Home: text"], home_bg: ["Εντός: φανέλα", "Home: shirt"], home_trim: ["Εντός: ρέλι", "Home: trim"], away_fg: ["Εκτός: γράμματα", "Away: text"], away_bg: ["Εκτός: φανέλα", "Away: shirt"], away_trim: ["Εκτός: ρέλι", "Away: trim"] };
   const kitCur = (k: string) => (dr.kit && k in dr.kit ? dr.kit[k] : d.kit[k]);
@@ -1635,7 +1669,7 @@ function clubKitPanel(c: any): HTMLElement {
           if (!r.ok) { clubState.errors = r.errors; render(); return; }
           backup = r.backup;
         }
-        const cur = c.stadium ? stadiumLk!.stadiums.find(x => x.startsWith(c.stadium.name + " — ")) : "";
+        const cur = c.stadium ? (await stadiumLookups()).stadiums.find(x => x.startsWith(c.stadium.name + " — ")) : "";
         if (kitState.stadium && kitState.stadium !== cur) { const r = await core("edClubSetStadium", T("Αποθήκευση…", "Saving…"), state.dir, c.club_id, kitState.stadium); backup = r.backup; }
         if (backup) { logged("club", `${c.row.long_name}: kit / stadium / relations`, backup); toast(T("Αποθηκεύτηκε. Αντίγραφο: ", "Saved. Backup: ") + backup); }
         else toast(T("Καμία αλλαγή.", "No changes."));
@@ -1795,7 +1829,7 @@ function viewBackups(m: HTMLElement) {
       const r = await core("restoreBackup", T("Επαναφορά…", "Restoring…"), state.dir, b.name);
       logged("restore", `Restored backup ${b.name} (${r.restored.join(", ")})`, r.backup);
       toast(T("Έγινε επαναφορά. Αντίγραφο των προηγούμενων: ", "Restored. Copy of the previous files: ") + r.backup);
-      resetEdits(); peopleIdx = null; stadiumLk = null; await openDb(state.dir); state.tab = "backups"; await backupsLoad();
+      resetEdits(); await openDb(state.dir);
     } catch (e: any) { toast(e.message); }
   };
   const rowOf = (b: any) => h("tr", {}, h("td", { style: "white-space:nowrap" }, b.when), h("td", {}, b.what.length ? b.what.join(" | ") : h("span", { class: "small" }, "—")),
@@ -2098,7 +2132,7 @@ function viewAdapt(m: HTMLElement) {
   const r = a.res;
   if (r) m.append(h("div", { class: "card" }, h("div", { class: "msg ok" }, T(`✔ Έτοιμα ${r.written.length} αρχεία στο ${r.outDir}: ${r.added.comps} νέες διοργανώσεις, ${r.added.awards} βραβεία, ${r.added.colours} χρώματα, ${r.renamed} μετονομασίες, ${r.fillers} σύλλογοι, ${r.moved} σύλλογοι μετακινήθηκαν σε νέα πρωταθλήματα, ${r.nations} έθνη, ${r.activated || 0} έθνη ενεργοποιήθηκαν (πήραν ήπειρο), ${r.clubs} νέοι σύλλογοι.` + (r.exe ? ` Exe: ${r.exe.off} διοργανώσεις κλειστές${r.exe.note ? " (" + r.exe.note + ")" : ""}.` : ""), `✔ ${r.written.length} files ready in ${r.outDir}: ${r.added.comps} new competitions, ${r.added.awards} awards, ${r.added.colours} colours, ${r.renamed} renames, ${r.fillers} clubs, ${r.moved} clubs moved into new leagues, ${r.nations} nations, ${r.activated || 0} nations switched on (given a continent), ${r.clubs} new clubs.` + (r.exe ? ` Exe: ${r.exe.off} competitions switched off${r.exe.note ? " (" + r.exe.note + ")" : ""}.` : ""))),
     h("p", { class: "d" }, T("Τα αρχεία της βάσης είναι στον φάκελο «Data» μέσα στον φάκελο αποτελέσματος και το νέο exe δίπλα στο Data. Αντίγραψέ τα στο παιχνίδι ή χρησιμοποίησε τον φάκελο Data ως βάση. Η αναφορά είναι στο «adapt report.txt».", "The database files are in a \"Data\" folder inside the result folder and the new exe sits beside Data. Copy them into the game or use the Data folder as the database. The report is in \"adapt report.txt\".")),
-    h("div", { class: "row wrap" }, h("button", { class: "btn", onclick: () => cm.open(r.outDir) }, T("Εμφάνιση φακέλου", "Show The Folder")), h("button", { class: "btn", onclick: () => openDb(r.outDir) }, T("Άνοιγμα ως βάση", "Open As Database"))),
+    h("div", { class: "row wrap" }, h("button", { class: "btn", onclick: () => cm.open(r.outDir) }, T("Εμφάνιση φακέλου", "Show The Folder")), h("button", { class: "btn", onclick: () => openDb(r.dataDir) }, T("Άνοιγμα ως βάση", "Open As Database"))),
     h("pre", { class: "log" }, r.report.slice(0, 400).join("\n") + (r.report.length > 400 ? `\n… +${r.report.length - 400}` : ""))));
 }
 
@@ -2347,8 +2381,9 @@ function toolSections(m: HTMLElement, only: string[]) {
   };
   const nDel = t.dup && t.dup.list ? t.dup.list.reduce((a: number, g: any) => a + g.people.filter((p: any) => t.dupDel[p.id]).length, 0) : 0;
   const delApply = async () => {
+    if (!savedFirst()) return;
     const ids = Object.keys(t.dupDel).filter(k => t.dupDel[Number(k)]).map(Number);
-    try { t.delRes = await core("deletePeople", T("Διαγραφή ατόμων…", "Deleting people…"), state.dir, ids); t.dupDel = {}; await refreshInfoQuiet(); await dupRun(); return; } catch (e: any) { t.delRes = { error: e.message }; }
+    try { t.delRes = await core("deletePeople", T("Διαγραφή ατόμων…", "Deleting people…"), state.dir, ids); resetAfterPeopleChange(); await refreshInfoQuiet(); await dupRun(); return; } catch (e: any) { t.delRes = { error: e.message }; }
     render();
   };
   m.append(h("div", { class: "card" }, h("h3", {}, T("Διπλές εγγραφές στη βάση", "Duplicate records in the database")),
