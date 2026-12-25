@@ -2,6 +2,11 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.7
+- **Fix, Names Of New Players In The Game:** a new name (new person, rename, import, official, loan) no longer takes the names of its nation away. The game keeps only the last group of names of each nation, so after one new Polish name the new Polish players got foreign names. The people of the database keep their names, as before. Fault found by [maxevans60, CM 01/02 Bosman Edition](https://github.com/maxevans60/cm0102-bosman-edition).
+- **New Check, "Nations Whose New Players Would Get Foreign Names", With A Fix.** It brings the names back in a database that was changed with an earlier version, and in Summer 2004, Summer 2006 and CM 70-71 v3, which have the same fault. Run Check Database once on every database you edited with this tool. Games already started do not change.
+- Built on cm0102-core 1.7.
+
 ## 6.6
 - **Fix, Names In The Exe:** a new name for the award "French Second Division Team of the Week" also changed 4 bytes of the game's code (file address 0xc61dd, the seeding of the South American cups). That address and 15 others that only looked like a name are out of the list.
 - **Lists open whole, with a scroll bar.** The boxes for nation, club, stadium, city, person and competition show every name, at the one chosen now (they stopped at 300 names and showed only what matched the text in the box). Typing makes the list shorter; the arrow keys, Page Up / Page Down and Enter work too.
