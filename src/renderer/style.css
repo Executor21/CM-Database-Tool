@@ -296,7 +296,7 @@ nav .navgap{height:8px}
 
 /* the Adapt tables are plain tables (the "grid" class makes a CSS grid: the header row then no longer lines up with the rows) */
 table.adtable { width: 100%; table-layout: auto; }
-table.adtable td { vertical-align: middle; }
+table.adtable td { vertical-align: middle; overflow-wrap: break-word; }
 /* the report of Adapt: long lines wrap inside the panel */
 pre.log { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; overflow-x: hidden; }
 pre.log.scroll { max-height: 420px; overflow-y: auto; }

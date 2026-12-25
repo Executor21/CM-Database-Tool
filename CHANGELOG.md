@@ -2,6 +2,12 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.8
+- **Fix, West Germany And Soviet Union, Adapt To CM0102:** both can be played on the clean exe with CM 65-66, 70-71, 77-78 and 84-85. Their leagues stopped with errors (ger_first..cpp 78, rus_prm..cpp 87), because the leagues of the exe were filled with the empty nations "Germany" and "Russia" of those databases. Now their own clubs and players are in the leagues and cups, and with an exe chosen the game shows them as West Germany and Soviet Union, with or without "Keep The Database's Names". Run Adapt To CM0102 again on the original old database to get it.
+- **The box "Play With West Germany And Soviet Union" is there from the start**, right after Analyse, and it is on. It used to appear only after another box was ticked.
+- **Fix, Adapt To CM0102:** the "Do" and "Switch Off" boxes of the lists stay inside their frame, in both languages and in a narrow window.
+- Built on cm0102-core 1.8.
+
 ## 6.7
 - **Fix, Names Of New Players In The Game:** a new name (new person, rename, import, official, loan) no longer takes the names of its nation away. The game keeps only the last group of names of each nation, so after one new Polish name the new Polish players got foreign names. The people of the database keep their names, as before. Fault found by [maxevans60, CM 01/02 Bosman Edition](https://github.com/maxevans60/cm0102-bosman-edition).
 - **New Check, "Nations Whose New Players Would Get Foreign Names", With A Fix.** It brings the names back in a database that was changed with an earlier version, and in Summer 2004, Summer 2006 and CM 70-71 v3, which have the same fault. Run Check Database once on every database you edited with this tool. Games already started do not change.
