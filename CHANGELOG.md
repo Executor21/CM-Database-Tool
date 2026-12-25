@@ -2,6 +2,12 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 6.9
+- **Five more nations of the time, Adapt To CM0102:** on the clean exe you can now play with **Yugoslavia** (in the place of Croatia), **Czechoslovakia** (South Korea), **Hungary** (Japan), **East Germany** (Finland) and **Bulgaria** (Northern Ireland). Works with CM 70-71, 77-78 and 84-85, and with CM 65-66 for Yugoslavia and Czechoslovakia. Tick the ones you want in "Nations Of The Time" and choose the exe in step 3.
+- Each nation plays with its own clubs, competitions, cup winners and awards, and its clubs enter the European cups. The number of clubs, the dates and the rules are those of the nation whose place it takes: Yugoslavia 16 clubs, Czechoslovakia 10, Hungary 16, East Germany 12, Bulgaria 10. The clubs that do not fit play in the lower divisions.
+- A nation is ticked from the start when it has at least 10 clubs with players and the nation that loses its place has fewer than 10.
+- Built on cm0102-core 1.9.
+
 ## 6.8
 - **Fix, West Germany And Soviet Union, Adapt To CM0102:** both can be played on the clean exe with CM 65-66, 70-71, 77-78 and 84-85. Their leagues stopped with errors (ger_first..cpp 78, rus_prm..cpp 87), because the leagues of the exe were filled with the empty nations "Germany" and "Russia" of those databases. Now their own clubs and players are in the leagues and cups, and with an exe chosen the game shows them as West Germany and Soviet Union, with or without "Keep The Database's Names". Run Adapt To CM0102 again on the original old database to get it.
 - **The box "Play With West Germany And Soviet Union" is there from the start**, right after Analyse, and it is on. It used to appear only after another box was ticked.
