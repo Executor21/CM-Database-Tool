@@ -308,3 +308,34 @@ pre.log.scroll { max-height: 420px; overflow-y: auto; }
 .tbl::-webkit-scrollbar-thumb, ul.errs::-webkit-scrollbar-thumb, .dups::-webkit-scrollbar-thumb, .tablewrap::-webkit-scrollbar-thumb, pre.log.scroll::-webkit-scrollbar-thumb { background: #5b78ad; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; min-height: 36px; }
 .combo-menu::-webkit-scrollbar-thumb { min-height: 36px; }
 .tbl::-webkit-scrollbar-corner { background: transparent; }
+
+/* ---- Home, tips and folded parts (7.2) ---- */
+.side { width: 212px; }
+nav button.navfold { width: 100%; margin: 10px 0 2px; padding: 4px 12px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+nav .undo-btn { margin-top: 4px; } nav button:disabled { opacity: .45; cursor: default; }
+nav .navgroup { margin-top: 9px; } nav button { padding: 6px 10px; }
+.langs { margin-top: 6px; }
+h2 { font-size: 16px; margin: 14px 0 8px; }
+.guide { background: rgba(63,167,255,.08); border: 1px solid rgba(63,167,255,.35); border-radius: 9px; padding: 7px 12px; margin: 6px 0 10px; }
+.guide .what { font-weight: 600; }
+.linkbtn { background: none; border: 0; padding: 2px 4px; color: var(--accent); cursor: pointer; font-size: 12px; } .linkbtn:hover { text-decoration: underline; }
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 5px 20px; margin: 6px 0 1px; padding: 0; counter-reset: s; }
+.steps li { counter-increment: s; display: flex; align-items: center; gap: 7px; }
+.steps li::before { content: counter(s); width: 19px; height: 19px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.choose { padding: 18px; } .choose .big { font-size: 17px; font-weight: 700; } .choose p { margin: 6px 0 12px; line-height: 1.5; } .choose p.small { margin: 8px 0 0; }
+.btn.big { font-size: 14px; padding: 9px 18px; }
+.dbpath { word-break: break-all; }
+.askrow { gap: 16px; margin: 14px 0 6px; } .askrow h2 { margin: 0; } .askrow input { flex: 1; max-width: 380px; padding: 7px 10px; }
+.taskgroup { margin: 12px 0 7px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.tasks { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 9px; }
+.task { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 11px 13px; }
+.task svg { width: 22px; height: 22px; flex: none; margin-top: 1px; stroke: var(--accent2); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hintbar { min-height: 33px; line-height: 1.35; font-size: 12px; color: var(--muted); margin: 0 0 6px; } .hintbar b { color: var(--text); }
+details.fold { border: 1px solid var(--line); border-radius: 9px; padding: 0 12px; margin: 8px 0; background: var(--panel); }
+details.fold > summary { cursor: pointer; padding: 8px 0; font-weight: 600; } details.fold[open] { padding-bottom: 10px; }
+details.fold[hidden] { display: none; }
+.help ol, .help ul { margin: 2px 0 8px; } .fixbar { margin: 4px 0 8px; }
+.side { width: 224px; } .side-foot b { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; word-break: normal; margin-bottom: 1px; } .side-foot { padding: 6px 9px; }
+nav button { padding: 5px 9px; } nav .navgroup { margin: 7px 10px 2px; } nav .navgap { height: 4px; } nav button.navfold { margin: 6px 0 0; padding: 4px 10px; } .side { gap: 6px; } .langs { margin-top: 5px; }
+.guide ~ .ed-split .ed-tbl { max-height: calc(100vh - 350px); min-height: 220px; }
+.small .linkbtn { padding: 0 3px; }

@@ -24,13 +24,14 @@ function askUi(o: AskOpts): Promise<number> {
 
 // ---------------------------------------------------------------- menu bar
 // Built here, in the language and theme the page reports (menu:state); every item sends an action to the page.
-let menuLang: "el" | "en" = "en", menuTheme: "dark" | "light" = "dark";
+let menuLang: "el" | "en" = "en", menuTheme: "dark" | "light" = "dark", menuSteps = true;
 const send = (action: string) => { if (win && !win.isDestroyed()) win.webContents.send("menu", action); };
 function buildMenu(): void {
   const L = (el: string, en: string) => menuLang === "el" ? el : en;
   const go = (tab: string, el: string, en: string, accelerator?: string): Electron.MenuItemConstructorOptions => ({ label: L(el, en), accelerator, click: () => send("tab:" + tab) });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: L("&Αρχείο", "&File"), submenu: [
+      go("db", "Αρχική: τι θέλεις να κάνεις;", "&Home: What Do You Want To Do?", "Alt+Home"),
       { label: L("Άνοιγμα βάσης (φάκελος Data)…", "&Open Database (Data Folder)…"), accelerator: "CmdOrCtrl+O", click: () => send("open") },
       { label: L("Επαναφόρτωση βάσης", "&Reload Database"), accelerator: "F5", click: () => send("reload") },
       { label: L("Άνοιγμα φακέλου βάσης στην Εξερεύνηση", "Show Database &Folder"), click: () => send("openFolder") },
@@ -45,10 +46,12 @@ function buildMenu(): void {
       go("world", "Έθνη & Διοργανώσεις", "&Nations & Competitions", "CmdOrCtrl+4"), go("more", "Γήπεδα, πόλεις, βραβεία, διαιτητές", "Stadiums, Cities, Awards, &Officials", "CmdOrCtrl+5"),
       go("loans", "Δανεισμοί & μεταγραφές", "&Loans & Transfers", "CmdOrCtrl+6"),
     ] },
-    { label: "E&xcel", submenu: [go("export", "Εξαγωγή", "&Export"), go("import", "Εισαγωγή", "&Import"), go("templates", "Πρότυπα XLSX", "XLSX &Templates")] },
-    { label: L("&Συντήρηση", "&Maintenance"), submenu: [
-      go("check", "Έλεγχος βάσης", "&Check Database"), go("dups", "Διπλά & παρόμοια", "&Duplicates & Similar"), go("compare", "Σύγκριση βάσεων", "C&ompare Databases"),
-      go("backups", "Αντίγραφα & ιστορικό", "&Backups & Log"), go("blank", "Κενή βάση", "B&lank Database"), go("adapt", "Προσαρμογή στο CM0102", "&Adapt To CM0102"),
+    { label: "E&xcel", submenu: [go("export", "Εξαγωγή", "&Export"), go("import", "Εισαγωγή", "&Import")] },
+    { label: L("Έ&λεγχος και διόρθωση", "&Check And Fix"), submenu: [
+      go("check", "Έλεγχος βάσης", "&Check Database"), go("dups", "Διπλά & παρόμοια", "&Duplicates && Similar"), go("backups", "Αντίγραφα & ιστορικό", "&Backups && Log"),
+    ] },
+    { label: L("&Περισσότερα εργαλεία", "&More Tools"), submenu: [
+      go("adapt", "Προσαρμογή στο CM0102", "&Adapt To CM0102"), go("compare", "Σύγκριση βάσεων", "&Compare Databases"), go("blank", "Κενή βάση", "&Blank Database"), go("templates", "Πρότυπα XLSX", "XLSX &Templates"),
     ] },
     { label: L("&Προβολή", "&View"), submenu: [
       { label: L("Σκούρο θέμα", "&Dark Theme"), type: "radio", checked: menuTheme === "dark", click: () => send("theme:dark") },
@@ -59,7 +62,7 @@ function buildMenu(): void {
       { type: "separator" },
       { role: "zoomIn", label: L("Μεγέθυνση", "Zoom &In") }, { role: "zoomOut", label: L("Σμίκρυνση", "Zoom &Out") }, { role: "resetZoom", label: L("Κανονικό μέγεθος", "&Actual Size") },
     ] },
-    { label: L("&Βοήθεια", "&Help"), submenu: [go("help", "Οδηγίες", "&Guide", "F1"), { type: "separator" }, go("about", "Σχετικά με το CM Database Tool", "&About CM Database Tool")] },
+    { label: L("&Βοήθεια", "&Help"), submenu: [go("help", "Οδηγίες", "&Guide", "F1"), { label: L("Εμφάνιση οδηγιών σε κάθε σελίδα", "Show &Tips On Every Page"), type: "checkbox", checked: menuSteps, click: () => send("steps") }, { type: "separator" }, go("about", "Σχετικά με το CM Database Tool", "&About CM Database Tool")] },
   ]));
 }
 
@@ -215,9 +218,10 @@ app.whenReady().then(() => {
     return q ? await shell.openPath(q) : "not found";
   });
   ipcMain.handle("app:version", () => app.getVersion().replace(/\.0$/, ""));
-  ipcMain.on("menu:state", (_e, st: { lang?: string; theme?: string }) => {
+  ipcMain.on("menu:state", (_e, st: { lang?: string; theme?: string; steps?: boolean }) => {
     const l = st?.lang === "el" ? "el" : "en", t = st?.theme === "light" ? "light" : "dark";
-    if (l !== menuLang || t !== menuTheme) { menuLang = l; menuTheme = t; buildMenu(); }
+    const s = st?.steps !== false;
+    if (l !== menuLang || t !== menuTheme || s !== menuSteps) { menuLang = l; menuTheme = t; menuSteps = s; buildMenu(); }
   });
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

@@ -4,9 +4,10 @@
   var SEL = 'button, label, h1, h2, h3, h4, th, summary, legend, nav *, .navgroup, .tab, .tabs *, .chip, .seg *, .b1, .b2, .abouttitle, .ttl, .cap, .stat .l, .dlgTitle, .hcell, .ptab, .ttab, .menu *, .tile-title, [role=tab], [role=button], .btn';
   var SKIP = 'script, style, textarea, input, select, option, code, pre, td, .nocap, [contenteditable]';
   function fix(s) {
-    if (s.length > 48 || /[\u0370-\u03ff\u1f00-\u1fff]/.test(s)) return s;
+    if (s.length > 48) return s;
     if (/[.!?]\s*$/.test(s.replace(/…$/, '')) && /\s/.test(s.trim())) return s;
     if (/[.!?]\s+\S/.test(s)) return s;
+    if (/[\u0370-\u03ff]/.test(s)) s = s.replace(/(^|[\s(\[\/&+«–—-])([\u03ac-\u03ce])/g, function (m, p, c) { return p + (c === 'ς' ? c : c.toUpperCase()); });   // Greek labels
     return s.replace(/(^|[\s(\[\/&+–—-])([a-z])(?=[a-z']*(?:[\s)\]:,;…&+\/–—-]|$))/g, function (m, p, c, off, str) {
       // keep file names / identifiers (anything with . _ @ inside the word) untouched
       var rest = str.slice(off + p.length).split(/[\s)\],;]/)[0];
@@ -15,7 +16,7 @@
     });
   }
   function node(t) {
-    var v = t.nodeValue; if (!v || !/[a-z]/.test(v)) return;
+    var v = t.nodeValue; if (!v || !/[a-z\u03ac-\u03ce]/.test(v)) return;
     var el = t.parentElement; if (!el || el.closest(SKIP)) return;
     if (!el.matches(SEL) && !el.closest(SEL)) return;
     // only whole labels: skip text next to long sibling text

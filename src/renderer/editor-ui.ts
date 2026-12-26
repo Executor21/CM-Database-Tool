@@ -10,13 +10,14 @@ interface CM {
   url(u: string): Promise<unknown>;
   onProgress(fn: (p: { stage: string; done: number; total: number }) => void): void;
   version(): Promise<string>;
-  menuState(st: { lang: string; theme: string }): void;
+  menuState(st: { lang: string; theme: string; steps: boolean }): void;
   onMenu(fn: (action: string) => void): void;
   onAsk(fn: (q: { id: number; type: string; buttons: string[]; defaultId: number; cancelId: number; message: string; detail: string }) => void): void;
   answer(id: number, r: number): void;
 }
 declare const cm: CM;
 import { KEY_NAMES } from "../cm0102-core/db/gamekeys";
+import { CLUB_FIELD, EXTRA_HOW, FIELD, GUIDE, NO_DB, TASKS } from "./guide";
 // names the game looks up at every start (cm0102.exe set_key_ids): these must keep their long name
 const KEY_SET: Record<string, Set<string>> = Object.fromEntries(Object.entries(KEY_NAMES).map(([k, v]) => [k, new Set(v.map(x => x.toLowerCase()))]));
 const isKey = (kind: string, name: string) => !!KEY_SET[kind]?.has(String(name ?? "").trim().toLowerCase());
@@ -79,7 +80,7 @@ let lang: Lang = (localStorage.getItem("cm.lang") as Lang) || "en";
 const T = (el: string, en: string) => (lang === "el" ? el : en);
 const num = (n: number) => n.toLocaleString(lang === "el" ? "el" : "en");
 function setLang(l: Lang) { lang = l; localStorage.setItem("cm.lang", l); document.documentElement.lang = l; render(); syncMenu(); }
-function syncMenu() { try { cm.menuState({ lang, theme }); } catch { /* older preload */ } }
+function syncMenu() { try { cm.menuState({ lang, theme, steps: showSteps }); } catch { /* older preload */ } }
 let theme: "dark" | "light" = localStorage.getItem("cm.theme") === "light" ? "light" : "dark";
 function applyTheme() { document.documentElement.dataset.theme = theme; }
 function setTheme(t: "dark" | "light") { theme = t; localStorage.setItem("cm.theme", t); applyTheme(); render(); syncMenu(); }
@@ -103,6 +104,7 @@ const ICON: Record<string, string> = {
   check: '<path d="M9 12l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/>',
   more: '<path d="M3 20h18M5 20V10l7-5 7 5v10M9 20v-5h6v5"/>',
   backup: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>',
+  home: '<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/>',
   db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   player: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
   staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-.5A5.5 5.5 0 0 1 8 14h2a5.5 5.5 0 0 1 5.5 5.5v.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5 5 0 0 1 4 5v1"/>',
@@ -146,11 +148,44 @@ const copyBtn = (get: () => string) => h("button", { class: "btn small", onclick
 const errBox = (m: string) => h("div", { class: "msg bad" }, "⚠ " + m, " ", copyBtn(() => m));
 function dirOf(p: string) { const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/")); return i > 0 ? p.slice(0, i) : ""; }
 function inLastDir(name: string) { if (!state.lastDir) return name; return state.lastDir + (state.lastDir.includes("\\") ? "\\" : "/") + name; }
-function needDb(m: HTMLElement): boolean {
-  if (state.info) return true;
-  m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων από την καρτέλα «Βάση δεδομένων».", "First choose a database in the “Database” tab.")), h("button", { class: "btn primary", onclick: () => go("db") }, T("Μετάβαση", "Go")));
-  return false;
+/** the page of a screen that needs a database, while none is open */
+function viewNoDb(m: HTMLElement) {
+  const name = NAV().flatMap(([, items]) => items).find(([id]) => id === state.tab)?.[1] ?? "";
+  m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, name)), guideBox(state.tab), chooseCard());
 }
+/** choose the database: the first step of everything */
+function chooseCard(): HTMLElement {
+  const last = localStorage.getItem("cm.dir") ?? "";
+  return h("div", { class: "card choose" }, h("div", { class: "big" }, T("Πρώτα άνοιξε μια βάση", "First Open A Database")),
+    h("p", {}, T("Η βάση είναι ο φάκελος «Data» μέσα στον φάκελο του παιχνιδιού (αυτός που έχει το index.dat).", "The database is the “Data” folder inside the game's folder (the one that has index.dat).")),
+    h("div", { class: "row" }, h("button", { class: "btn primary big", onclick: () => pickDb() }, T("Επιλογή φακέλου…", "Choose folder…")),
+      last ? h("button", { class: "btn", title: last, onclick: () => openDb(last) }, T("Άνοιγμα της τελευταίας", "Open the last one")) : ""),
+    last ? h("div", { class: "small" }, T("Τελευταία: ", "Last: ") + last) : "",
+    h("p", { class: "small" }, T("Το άνοιγμα δεν αλλάζει τίποτα. Μπορείς και να σύρεις τον φάκελο πάνω στο παράθυρο.", "Opening it changes nothing. You can also drag the folder onto the window.")));
+}
+// ---------------------------------------------------------------- the steps of each page
+let showSteps = localStorage.getItem("cm.steps") !== "0";
+function setSteps(on: boolean) { showSteps = on; localStorage.setItem("cm.steps", on ? "1" : "0"); render(); syncMenu(); }
+/** what the page is for, in one line, and its steps (they can be hidden, on every page at once) */
+function guideBox(tab: string): HTMLElement | string {
+  const g = GUIDE[tab]; if (!g) return "";
+  return h("div", { class: "guide" }, h("div", { class: "row" }, h("span", { class: "grow what" }, T(...g.what)),
+      h("button", { class: "linkbtn", onclick: () => setSteps(!showSteps) }, showSteps ? T("Απόκρυψη οδηγιών", "Hide tips") : T("Εμφάνιση οδηγιών", "Show tips")),
+      h("button", { class: "linkbtn", onclick: () => go("help") }, T("Περισσότερα (F1)", "More (F1)"))),
+    showSteps ? h("ol", { class: "steps" }, ...g.steps.map(x => h("li", {}, T(...x)))) : "");
+}
+/** a part that few people need, closed until it is opened; it stays as it was left */
+const openFolds = new Set<string>();
+function fold(key: string, title: string, ...kids: (HTMLElement | string | false | null | undefined)[]): HTMLElement {
+  return h("details", { class: "fold", open: openFolds.has(key) ? "" : undefined, ontoggle: (e: any) => { e.target.open ? openFolds.add(key) : openFolds.delete(key); longListDraw(); } }, h("summary", {}, title), ...kids);
+}
+/** the line that says what a field means: any label with data-hint fills the .hintbar of its panel */
+function hintBar(): HTMLElement { return h("div", { class: "hintbar" }, T("Βάλε το ποντίκι πάνω σε ένα πεδίο για να δεις τι σημαίνει.", "Point at a field to see what it means.")); }
+function showHint(e: Event) {
+  const f = (e.target as HTMLElement).closest?.("[data-hint]") as HTMLElement | null, bar = f?.closest(".ed-panel")?.querySelector(".hintbar");
+  if (f && bar) bar.replaceChildren(h("b", {}, (f.querySelector("span")?.textContent ?? "") + ": "), f.dataset.hint!);
+}
+document.addEventListener("mouseover", showHint); document.addEventListener("focusin", showHint);
 
 /** text box with its own scrollable suggestion list */
 function combo(value: string, items: string[], placeholder: string, onSet: (v: string) => void, cls = "", clearable = false): HTMLElement {
@@ -294,17 +329,21 @@ const DATE_FIELDS = new Set(["dob", "contract_start", "contract_end"]);
 
 // ---------------------------------------------------------------- navigation
 type NavItem = [typeof state.tab, string, string];
+const MORE_TOOLS = ["templates", "compare", "blank", "adapt"];   // under "More Tools", closed until it is needed
+let moreOpen = localStorage.getItem("cm.more") === "1";
 const NAV = (): [string, NavItem[]][] => [
-  ["", [["db", T("Βάση δεδομένων", "Database"), "db"]]],
-  [T("Επεξεργασία", "Edit"), [["players", T("Παίκτες", "Players"), "player"], ["nonplayers", T("Staff", "Staff"), "staff"], ["clubs", T("Σύλλογοι", "Clubs"), "club"],
-    ["world", T("Έθνη & Διοργανώσεις", "Nations & Competitions"), "globe"], ["more", T("Γήπεδα, βραβεία, διαιτητές", "Stadiums, Awards, Officials"), "more"], ["loans", T("Δανεισμοί & μεταγραφές", "Loans & Transfers"), "swap"]]],
-  ["Excel", [["export", T("Εξαγωγή", "Export"), "export"], ["import", T("Εισαγωγή", "Import"), "import"], ["templates", T("Πρότυπα XLSX", "XLSX Templates"), "template"]]],
-  [T("Συντήρηση", "Maintenance"), [["check", T("Έλεγχος βάσης", "Check Database"), "check"], ["dups", T("Διπλά & παρόμοια", "Duplicates & Similar"), "copy"], ["compare", T("Σύγκριση βάσεων", "Compare Databases"), "compare"],
-    ["backups", T("Αντίγραφα & ιστορικό", "Backups & Log"), "backup"], ["blank", T("Κενή βάση", "Blank Database"), "blank"], ["adapt", T("Προσαρμογή στο CM0102", "Adapt To CM0102"), "compare"]]],
+  ["", [["db", T("Αρχική", "Home"), "home"]]],
+  [T("Επεξεργασία", "Edit"), [["players", T("Παίκτες", "Players"), "player"], ["nonplayers", T("Staff", "Staff"), "staff"], ["clubs", T("Σύλλογοι", "Clubs"), "club"], ["loans", T("Δανεισμοί & μεταγραφές", "Loans & Transfers"), "swap"],
+    ["world", T("Έθνη & διοργανώσεις", "Nations & Competitions"), "globe"], ["more", T("Γήπεδα & βραβεία", "Stadiums, Awards, Etc."), "more"]]],
+  [T("Έλεγχος και διόρθωση", "Check And Fix"), [["check", T("Έλεγχος βάσης", "Check Database"), "check"], ["dups", T("Διπλά & παρόμοια", "Duplicates & Similar"), "copy"], ["backups", T("Αντίγραφα & ιστορικό", "Backups & Log"), "backup"]]],
+  ["Excel", [["export", T("Εξαγωγή", "Export"), "export"], ["import", T("Εισαγωγή", "Import"), "import"]]],
+  [T("Περισσότερα εργαλεία", "More Tools"), [["adapt", T("Προσαρμογή στο CM0102", "Adapt To CM0102"), "tools"], ["compare", T("Σύγκριση βάσεων", "Compare Databases"), "compare"], ["blank", T("Κενή βάση", "Blank Database"), "blank"], ["templates", T("Πρότυπα XLSX", "XLSX Templates"), "template"]]],
   ["", [["help", T("Οδηγίες", "Guide"), "help"], ["about", T("Σχετικά", "About"), "info"]]],
 ];
+let helpFrom = "";   // the page that F1 was pressed on: its steps are open in the guide
 function go(tab: typeof state.tab) {
   if (tab === state.tab) return;
+  if (tab === "help") helpFrom = state.tab;
   state.tab = tab; state.cur = null; state.ptab = "main"; state.creating = null; state.errors = [];
   render(); loadTab(tab);
 }
@@ -320,24 +359,32 @@ function loadTab(tab: typeof state.tab) {
 }
 function renderNav() {
   const nav = $("nav"); nav.replaceChildren();
+  const btn = ([id, lab, ic]: NavItem) => h("button", { class: state.tab === id ? "active" : "", onclick: () => go(id) }, icon(ic), lab);
   for (const [group, items] of NAV()) {
-    nav.append(group ? h("div", { class: "navgroup" }, group) : h("div", { class: "navgap" }));
-    for (const [id, lab, ic] of items) nav.append(h("button", { class: state.tab === id ? "active" : "", onclick: () => go(id) }, icon(ic), lab));
+    if (items.some(([id]) => MORE_TOOLS.includes(id))) {
+      const open = moreOpen || MORE_TOOLS.includes(state.tab);
+      nav.append(h("button", { class: "navgroup navfold", onclick: () => { moreOpen = !open; localStorage.setItem("cm.more", moreOpen ? "1" : "0"); if (!moreOpen && MORE_TOOLS.includes(state.tab)) go("db"); else renderNav(); } }, (open ? "▾ " : "▸ ") + group));
+      if (open) nav.append(...items.map(btn));
+      continue;
+    }
+    nav.append(group ? h("div", { class: "navgroup" }, group) : h("div", { class: "navgap" }), ...items.map(btn));
+    if (items[0][0] === "db" && state.info) nav.append(h("button", { class: "undo-btn", disabled: !undoInfo, title: undoInfo ? T(`Αναίρεση: ${undoInfo.summary}`, `Undo: ${undoInfo.summary}`) : T("Δεν υπάρχει αλλαγή για αναίρεση.", "There is no change to undo."), onclick: doUndo }, icon("undo"), T("Αναίρεση τελευταίας", "Undo last change")));
   }
-  nav.append(h("div", { class: "langs" }, h("span", {}, T("Θέμα", "Theme")),
+  nav.append(h("div", { class: "langs" },
     h("button", { class: "lg" + (theme === "dark" ? " on" : ""), onclick: () => setTheme("dark") }, T("Σκούρο", "Dark")), h("button", { class: "lg" + (theme === "light" ? " on" : ""), onclick: () => setTheme("light") }, T("Ανοιχτό", "Light"))),
-  h("div", { class: "langs" }, h("span", {}, T("Γλώσσα", "Language")),
+  h("div", { class: "langs" },
     h("button", { class: "lg" + (lang === "el" ? " on" : ""), onclick: () => setLang("el") }, "Ελληνικά"), h("button", { class: "lg" + (lang === "en" ? " on" : ""), onclick: () => setLang("en") }, "English")));
-  if (state.info && undoInfo) nav.append(h("button", { class: "undo-btn", title: T(`Αναίρεση: ${undoInfo.summary}`, `Undo: ${undoInfo.summary}`), onclick: doUndo }, icon("undo"), T("Αναίρεση τελευταίας αλλαγής", "Undo last change")));
   const f = $("sideDb"); f.replaceChildren();
-  if (state.info) f.append(h("b", {}, state.dir), `${num(state.info.players)} ${T("παίκτες", "players")} · ${num(state.info.nonPlayers)} staff`);
+  if (state.info) f.append(h("b", { title: state.dir }, state.dir), `${num(state.info.players)} ${T("παίκτες", "players")} · ${num(state.info.nonPlayers)} staff`);
   else f.append(T("Δεν έχει επιλεγεί βάση", "No database selected"));
 }
 let drawnTab = "";
 function render() {
   saveSettings(); renderNav();
   const m = $("main"), y = drawnTab === state.tab ? m.scrollTop : 0; drawnTab = state.tab; m.replaceChildren();
-  ({ db: viewDb, players: viewPeople, nonplayers: viewPeople, clubs: viewClubs, world: viewWorld, more: viewMore, loans: viewLoans, export: viewExport, import: viewImport, templates: viewTemplates, check: viewCheck, dups: viewDupsScreen, compare: viewCompare, blank: viewBlank, adapt: viewAdapt, help: viewHelp, backups: viewBackups, about: viewAbout } as Record<string, (m: HTMLElement) => void>)[state.tab](m);
+  const view = state.info || NO_DB.has(state.tab) ? ({ db: viewDb, players: viewPeople, nonplayers: viewPeople, clubs: viewClubs, world: viewWorld, more: viewMore, loans: viewLoans, export: viewExport, import: viewImport, templates: viewTemplates, check: viewCheck, dups: viewDupsScreen, compare: viewCompare, blank: viewBlank, adapt: viewAdapt, help: viewHelp, backups: viewBackups, about: viewAbout } as Record<string, (m: HTMLElement) => void>)[state.tab] : viewNoDb;
+  view(m);
+  if (view !== viewNoDb) m.firstElementChild?.after(guideBox(state.tab));
   refreshSaveBar();
   m.scrollTop = 0; longListDraw(); if (y) m.scrollTop = y;   // a list that grew or a box that was ticked: the page stays where it was
 }
@@ -386,10 +433,7 @@ async function loansLoad() { try { loansState.data = await core("edSetupList", T
 const idOf = (label: string) => { const m = /\(id (\d+)\)\s*$/.exec(label); return m ? Number(m[1]) : NaN; };
 function viewLoans(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, T("Δανεισμοί & μεταγραφές", "Loans & transfers"))));
-  if (!state.info) { m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first."))); return; }
-  m.append(h("p", { class: "sub" }, T("Οι δανεισμοί και οι μελλοντικές μεταγραφές βρίσκονται στο player_setup.cfg του φακέλου Data και εφαρμόζονται όταν ξεκινάς νέο παιχνίδι. Ο έλεγχος κάθε γραμμής κάνει ό,τι κάνει το παιχνίδι: ποιον θα βρει, αν θα την αγνοήσει, αν θα σταματήσει.",
-    "Loans and future transfers live in player_setup.cfg of the Data folder and are applied when you start a new game. Each line is checked the way the game reads it: whom it finds, whether it skips it, whether it stops.")));
-  m.append(transferNowCard());
+  if (loansState.now?.open) m.append(transferNowCard());
   const d = loansState.data;
   if (!d) { m.append(h("div", { class: "small" }, T("Φόρτωση…", "Loading…"))); return; }
   if (!d.exists) m.append(h("div", { class: "msg warn" }, T("Δεν υπάρχει player_setup.cfg σε αυτόν τον φάκελο· θα δημιουργηθεί με την πρώτη γραμμή.", "There is no player_setup.cfg in this folder; it is created with the first line.")));
@@ -397,12 +441,13 @@ function viewLoans(m: HTMLElement) {
   const bad = items.filter(i => i.problems.length), stops = items.filter(i => i.problems.some((p: any) => p.level === "stop"));
   const shown = loansState.onlyStop ? stops : loansState.onlyBad ? bad : items;
   m.append(h("div", { class: "row" },
-    h("button", { class: "btn primary", onclick: () => { loansState.edit = { line: null, kind: "loan", person: "", to: "", start: "01/07/2001", end: "30/06/2002" }; loansState.errors = []; render(); } }, T("+ Δανεισμός", "+ Loan")),
-    h("button", { class: "btn", onclick: () => { loansState.edit = { line: null, kind: "future", person: "", to: "", start: "01/01/2002", fee: "-1", wages: "-1", years: "3" }; loansState.errors = []; render(); } }, T("+ Μελλοντική μεταγραφή", "+ Future transfer")),
+    h("button", { class: "btn primary", title: T("Αλλάζει σύλλογο από την αρχή του παιχνιδιού", "Changes club from the start of the game"), onclick: () => { loansState.now ??= { person: "", club: "", end: "30/06/2004", open: false }; loansState.now.open = true; loansState.edit = null; render(); } }, T("⇄ Μεταγραφή τώρα", "⇄ Transfer now")),
+    h("button", { class: "btn", onclick: () => { if (loansState.now) loansState.now.open = false; loansState.edit = { line: null, kind: "loan", person: "", to: "", start: "01/07/2001", end: "30/06/2002" }; loansState.errors = []; render(); } }, T("+ Δανεισμός", "+ Loan")),
+    h("button", { class: "btn", onclick: () => { if (loansState.now) loansState.now.open = false; loansState.edit = { line: null, kind: "future", person: "", to: "", start: "01/01/2002", fee: "-1", wages: "-1", years: "3" }; loansState.errors = []; render(); } }, T("+ Μελλοντική μεταγραφή", "+ Future transfer")),
     h("span", { class: "grow" }),
     h("label", { class: "small" }, h("input", { type: "checkbox", checked: loansState.onlyBad, onchange: (e: any) => { loansState.onlyBad = e.target.checked; render(); } }), T(` μόνο με πρόβλημα (${bad.length})`, ` only with a problem (${bad.length})`)),
     h("label", { class: "small" }, h("input", { type: "checkbox", checked: loansState.onlyStop, onchange: (e: any) => { loansState.onlyStop = e.target.checked; render(); } }), T(` μόνο όσες σταματούν το παιχνίδι (${stops.length})`, ` only those that stop the game (${stops.length})`)),
-    h("span", { class: "small" }, Object.entries(d.others).map(([k, v]) => `${k} ${v}`).join(" · "))));
+    Object.keys(d.others).length ? h("span", { class: "small", title: T("Άλλες γραμμές του player_setup.cfg (τραυματισμοί, αποχωρήσεις από εθνική κ.ά.). Μένουν όπως είναι.", "Other lines of player_setup.cfg (injuries, retirements from national teams and so on). They stay as they are.") }, T("Άλλες γραμμές: ", "Other lines: ") + num(Object.values(d.others as Record<string, number>).reduce((a, b) => a + b, 0))) : ""));
   if (stops.length) m.append(h("div", { class: "msg bad" }, T(`⛔ ${stops.length} γραμμές σταματούν το παιχνίδι. Διόρθωσέ τες ή σβήσ' τες.`, `⛔ ${stops.length} lines stop the game. Fix or delete them.`)));
   if (loansState.edit) m.append(setupForm());
   m.append(h("div", { class: "selbar" }, h("span", { class: "small" }, T("Επιλογή:", "Select:")),
@@ -472,8 +517,7 @@ async function saveSetup(changes: any[], summary: string) {
 }
 /** a transfer that happens now, in the database: new club and contract, with the club's place check */
 function transferNowCard(): HTMLElement {
-  const t = loansState.now ?? (loansState.now = { person: "", club: "", end: "30/06/2004", open: false });
-  if (!t.open) return h("div", { class: "row" }, h("button", { class: "btn small", onclick: () => { t.open = true; render(); } }, T("⇄ Μεταγραφή τώρα (στη βάση)…", "⇄ Transfer now (in the database)…")));
+  const t = loansState.now;
   const personBox = h("div", {});
   people().then(list => { personBox.replaceChildren(combo(t.person, list, T("όνομα…", "name…"), v => { t.person = v; }, "", true)); });
   const go2 = async () => {
@@ -504,30 +548,55 @@ function transferNowCard(): HTMLElement {
 async function openDb(dir: string) {
   if (dirtyCount() && !(await ask(T("Υπάρχουν αλλαγές που δεν σώθηκαν. Να χαθούν;", "There are unsaved changes. Discard them?")))) return;
   try {
-    const info = await core("dbInfo", T("Έλεγχος βάσης…", "Checking the database…"), dir);
+    busy(true, T("Άνοιγμα βάσης…", "Opening the database…"));   // stays until all of it is read, so no page is drawn half
+    const info = await core("dbInfo", null, dir);
     const club = dir === state.dir ? clubState.cur?.club_id : undefined;   // read again: the open club stays open
     resetForDb();
-    state.dir = dir; state.info = info; localStorage.setItem("cm.dir", dir); state.report = null; state.annotated = null; if (!state.blank.src) state.blank.src = dir;
+    state.info = null; state.dir = dir; localStorage.setItem("cm.dir", dir); state.report = null; state.annotated = null; if (!state.blank.src) state.blank.src = dir;
     state.lookups = await core("edLookups", null, dir);
     state.nameIdx = await core("edNameIndexCheck", null, dir);
     state.orphans = await core("edOrphans", null, dir);
     undoInfo = await core("edUndoInfo", null, dir).catch(() => null);
     if (club !== undefined) clubState.cur = await core("edClubGet", null, dir, club).catch(() => null);
+    state.info = info;
   } catch (e: any) { state.info = null; toast(T("Η βάση δεν φορτώθηκε: ", "The database could not be loaded: ") + e.message); }
+  finally { busy(false); }
   render(); loadTab(state.tab);
 }
 function resetEdits() { state.pending.clear(); state.histEdit.clear(); state.cur = null; state.creating = null; state.errors = []; state.newDraft = {}; }
 function stat(n: number | string, l: string, cls = "") { return h("div", { class: "stat " + cls }, h("div", { class: "n" }, typeof n === "number" ? num(n) : n), h("div", { class: "l" }, l)); }
+/** a card of the Start page: opens its page, after the choice of a database when it needs one */
+async function startTask(id: string) {
+  const tab = (id === "ready" ? "check" : id) as typeof state.tab;
+  if (!state.info && !NO_DB.has(tab)) { await pickDb(); if (!state.info) return; }
+  if (id === "ready") void readyCheck(); else go(tab);
+}
+function plain(x: string): string { return norm2(x).replace(/ς/g, "σ"); }   // no accents, one sigma: what the search boxes compare
+let taskQuery = "";
+/** the question, its search box and the cards, one for each job */
+function taskCards(title = true): HTMLElement[] {
+  const cards = h("div"), q = h("input", { type: "text", value: taskQuery, placeholder: T("Ψάξε: μισθός, γήπεδο, Excel…", "Search: wage, stadium, Excel…"),
+    oninput: (e: any) => { taskQuery = e.target.value; show(); }, onkeydown: (e: any) => { if (e.key === "Enter") (cards.querySelector(".task") as HTMLElement | null)?.click(); } });
+  const show = () => {
+    const words = plain(taskQuery).split(/\s+/).filter(Boolean);
+    const groups = TASKS.map(([g, items]) => [g, items.filter(([, t, l, find]) => { const k = plain([...t, ...l, find].join(" ")); return words.every(w => k.includes(w)); })] as const).filter(([, x]) => x.length);
+    cards.replaceChildren(...groups.map(([group, items]) => h("section", {}, h("h3", { class: "taskgroup" }, T(...group)),
+      h("div", { class: "grid tiles tasks" }, ...items.map(([id, name, line]) => h("button", { class: "tile task", onclick: () => startTask(id) },
+        icon(NAV().flatMap(([, x]) => x).find(([t]) => t === (id === "ready" ? "check" : id))![2]), h("div", {}, h("div", { class: "t" }, T(...name)), h("div", { class: "d" }, T(...line)))))))),
+      groups.length ? "" : h("p", { class: "small" }, T("Δεν ταιριάζει τίποτα. Όλα υπάρχουν και στο μενού.", "Nothing matches. Everything is in the menu too.")));
+  };
+  show();
+  return [h("div", { class: "row askrow" }, title ? h("h2", {}, T("Τι Θέλεις Να Κάνεις;", "What Do You Want To Do?")) : "", q), cards];
+}
 function viewDb(m: HTMLElement) {
-  m.append(h("h1", {}, T("Βάση δεδομένων", "Database")), h("p", { class: "sub" }, T("Διάλεξε τον φάκελο Data του παιχνιδιού (αυτόν με το index.dat). Τίποτα δεν γράφεται μέχρι να πατήσεις «Αποθήκευση»· πριν από κάθε αποθήκευση κρατιέται αντίγραφο ασφαλείας στον φάκελο cm0102db_backup.", "Choose the game's Data folder (the one with index.dat). Nothing is written until you press “Save”; before every save a backup is kept in the cm0102db_backup folder.")));
-  m.append(h("div", { class: "card" }, h("div", { class: "row" },
-    h("div", { class: "path" + (state.dir ? "" : " empty") }, state.dir || T("Κανένας φάκελος", "No folder")),
-    h("button", { class: "btn primary", onclick: () => pickDb() }, T("Επιλογή φακέλου…", "Choose folder…")),
-    state.dir && h("button", { class: "btn", onclick: () => openDb(state.dir) }, T("Επαναφόρτωση", "Reload")))));
   const i = state.info;
-  if (!i) return;
-  m.append(h("div", { class: "card" }, h("h3", {}, T("Περιεχόμενο", "Contents")), h("div", { class: "grid stats" },
-    stat(i.players, T("Παίκτες", "Players")), stat(i.nonPlayers, T("Staff (μη παίκτες)", "Staff (non-players)")), stat(i.clubs, T("Σύλλογοι", "Clubs")), stat(i.nations, T("Έθνη", "Nations")), stat(i.layout === "v2" ? "V2" : "V1", T("Μορφή", "Format")))));
+  m.append(h("h1", {}, i ? T("Αρχική", "Home") : T("Καλώς ήρθες στο CM Database Tool", "Welcome to CM Database Tool")));
+  if (!i) { m.append(chooseCard(), ...taskCards()); return; }
+  m.append(h("div", { class: "card dbcard" }, h("div", { class: "row" },
+    h("div", { class: "grow" }, h("b", {}, T("Ανοιχτή βάση: ", "Open database: ")), h("span", { class: "dbpath" }, state.dir),
+      h("div", { class: "small" }, [`${num(i.players)} ${T("παίκτες", "players")}`, `${num(i.nonPlayers)} staff`, `${num(i.clubs)} ${T("σύλλογοι", "clubs")}`, `${num(i.nations)} ${T("έθνη", "nations")}`, `${T("μορφή", "format")} ${i.layout === "v2" ? "V2" : "V1"}`].join(" · "))),
+    h("button", { class: "btn", onclick: () => openDb(state.dir) }, T("Επαναφόρτωση", "Reload")),
+    h("button", { class: "btn", onclick: () => pickDb() }, T("Άλλη βάση…", "Another database…")))));
   if (state.nameIdx.length) m.append(h("div", { class: "msg warn" },
     T(`⚠ Υπάρχουν ονόματα που το παιχνίδι δεν βλέπει (το index.dat μετράει λιγότερα από όσα έχουν τα αρχεία ονομάτων) και τα χρησιμοποιούν ${state.nameIdx.reduce((n, x) => n + (x.used ?? 0), 0)} άτομα. Αυτά δεν εμφανίζονται σωστά στο παιχνίδι. `,
       `⚠ Some names are not seen by the game (index.dat counts fewer than the name files hold) and ${state.nameIdx.reduce((n, x) => n + (x.used ?? 0), 0)} people use them. They do not show up right in the game. `),
@@ -537,12 +606,8 @@ function viewDb(m: HTMLElement) {
   // player / staff records that belong to nobody: harmless, in nearly every community database (9-18 records); shown only under Check database
   if (i.interrupted) m.append(h("div", { class: "msg bad" }, T(`⚠ Μια προηγούμενη εγγραφή διακόπηκε. Επανέφερε το αντίγραφο ${i.interrupted.backup} από το «Αντίγραφα & ιστορικό» πριν κάνεις αλλαγές.`, `⚠ An earlier write was interrupted. Restore the backup ${i.interrupted.backup} in “Backups & log” before editing.`)));
   else if (i.problems.length) m.append(h("div", { class: "msg bad" }, T("Προβλήματα στα αρχεία:", "Problems in the files:"), h("ul", { class: "errs" }, ...i.problems.map((p: string) => h("li", {}, p)))));
-  else m.append(h("div", { class: "msg ok" }, T("✔ Η βάση φορτώθηκε. Πήγαινε στους «Παίκτες» ή στο «Staff».", "✔ The database is loaded. Go to “Players” or “Staff”.")),
-    h("div", { class: "row" }, h("button", { class: "btn primary", onclick: () => go("players") }, T("Παίκτες", "Players")), h("button", { class: "btn", onclick: () => go("nonplayers") }, "Staff")));
-  if (!i.problems.length && !i.interrupted) m.append(h("div", { class: "card" }, h("div", { class: "row" },
-    h("div", { class: "grow" }, h("b", {}, T("🎮 Έτοιμη για παιχνίδι;", "🎮 Ready to play?")),
-      h("div", { class: "small" }, T("Τρέχει όλους τους ελέγχους και λέει αν κάτι θα σταματήσει το παιχνίδι (ονόματα που ψάχνει, κατηγορίες, θέσεις συλλόγων, δανεισμοί του player_setup.cfg…).", "Runs every check and tells you if anything will stop the game (names it looks for, divisions, club places, loans of player_setup.cfg…)."))),
-    h("button", { class: "btn primary", onclick: readyCheck }, T("Έλεγχος πριν το παιχνίδι", "Check before playing")))));
+  m.append(...taskCards(), h("p", { class: "small" }, T("Τίποτα δεν γράφεται πριν πατήσεις «Αποθήκευση». Πριν από κάθε αποθήκευση κρατιέται αντίγραφο στον φάκελο cm0102db_backup, και το «Αναίρεση τελευταίας» στο πλάι σε γυρίζει πίσω. Οι αλλαγές φαίνονται όταν ξεκινήσεις νέο παιχνίδι, όχι σε παιχνίδι που έχεις ήδη σώσει.",
+    "Nothing is written before you press “Save”. Before every save a copy is kept in the cm0102db_backup folder, and “Undo Last Change” at the side takes you back. The changes show when you start a new game, not in a game you have already saved.")));
 }
 
 // ---------------------------------------------------------------- list
@@ -564,6 +629,7 @@ function condRow(kind: Kind, c: any, i: number): HTMLElement {
     h("input", { type: "number", class: "num", value: c.value, oninput: (e: any) => { c.value = e.target.value; liveSearch(kind, 500); } }),
     h("button", { class: "btn small", title: T("Αφαίρεση", "Remove"), onclick: () => { L.f.conds.splice(i, 1); render(); liveSearch(kind, 0); } }, "✕"));
 }
+let moreFilters = false;
 let lastClick: { kind: Kind; idx: number } | null = null;
 async function selectAllResults(kind: Kind) {
   const L = state.list[kind];
@@ -599,10 +665,12 @@ function viewPeople(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" },
     h("h1", { class: "grow" }, pl ? T("Παίκτες", "Players") : T("Staff", "Staff")),
     saveBar()));
-  if (!state.info) { m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first.")), h("button", { class: "btn primary", onclick: () => go("db") }, T("Μετάβαση", "Go there"))); return; }
   // filters
   const lk = state.lookups!;
   const setF = (k: string, list: string[]) => (v: string) => { L.f[k] = v; if (v === "" || list.includes(v)) liveSearch(kind, 0); };
+  const extra = ["minAge", "maxAge", "minCa", "minPa"].filter(k => L.f[k]).length + (L.f.conds ?? []).length + ((L.f.nationWhich ?? "any") === "any" ? 0 : 1);
+  const whichNation = h("select", { title: T("Ποια εθνικότητα κοιτάζει το φίλτρο έθνους", "Which nationality the nation filter looks at"), onchange: (e: any) => { L.f.nationWhich = e.target.value; if (L.f.nation) liveSearch(kind, 0); } },
+        ...[["any", T("1η ή 2η εθνικότητα", "1st or 2nd nationality")], ["first", T("μόνο 1η εθνικότητα", "1st nationality only")], ["second", T("μόνο 2η εθνικότητα", "2nd nationality only")]].map(([v, l]) => h("option", { value: v, selected: (L.f.nationWhich ?? "any") === v ? "" : undefined }, l)));
   const numIn = (k: string, ph: string) => h("input", { type: "number", class: "num", placeholder: ph, value: L.f[k] ?? "", oninput: (e: any) => { L.f[k] = e.target.value; liveSearch(kind, 500); } });
   m.append(h("div", { class: "card ed-filters" },
     h("div", { class: "row" },
@@ -612,16 +680,16 @@ function viewPeople(m: HTMLElement) {
       h("button", { class: "btn", onclick: () => startCreate(kind) }, pl ? T("+ Νέος παίκτης", "+ New player") : T("+ Νέο staff", "+ New staff"))),
     h("div", { class: "row ed-frow" },
       combo(L.f.nation ?? "", lk.nations, T("Έθνος", "Nation"), setF("nation", lk.nations), "f-combo", true),
-      h("select", { title: T("Ποια εθνικότητα κοιτάζει το φίλτρο έθνους", "Which nationality the nation filter looks at"), onchange: (e: any) => { L.f.nationWhich = e.target.value; if (L.f.nation) liveSearch(kind, 0); } },
-        ...[["any", T("1η ή 2η εθνικότητα", "1st or 2nd nationality")], ["first", T("μόνο 1η εθνικότητα", "1st nationality only")], ["second", T("μόνο 2η εθνικότητα", "2nd nationality only")]].map(([v, l]) => h("option", { value: v, selected: (L.f.nationWhich ?? "any") === v ? "" : undefined }, l))),
       combo(L.f.club ?? "", lk.clubs, T("Σύλλογος", "Club"), setF("club", lk.clubs), "f-combo", true),
       pl ? h("select", { onchange: (e: any) => { L.f.position = e.target.value; liveSearch(kind, 0); } }, h("option", { value: "" }, T("Θέση: όλες", "Position: any")), ...["GK", "SW", "D", "DM", "WB", "M", "AM", "ST"].map(p => h("option", { value: p, selected: L.f.position === p ? "" : undefined }, p)))
         : h("select", { onchange: (e: any) => { L.f.job = e.target.value; liveSearch(kind, 0); } }, h("option", { value: "" }, T("Θέση εργασίας: όλες", "Job: any")), ...Object.entries(lk.jobs).filter(([j]) => !["11"].includes(j)).map(([j, n]) => h("option", { value: j, selected: String(L.f.job) === j ? "" : undefined }, n))),
+      h("button", { class: "btn small", onclick: () => { moreFilters = !moreFilters; render(); } }, (moreFilters ? "▾ " : "▸ ") + T("Περισσότερα φίλτρα", "More filters") + (extra ? ` (${extra})` : "")),
+      h("button", { class: "btn small", onclick: () => { L.f = {}; L.q = ""; render(); search(kind, true, true); } }, T("Καθαρισμός όλων", "Clear all"))),
+    ...(!moreFilters ? [] : [h("div", { class: "row ed-frow" }, whichNation,
       h("span", { class: "small" }, T("Ηλικία", "Age")), numIn("minAge", T("από", "from")), numIn("maxAge", T("έως", "to")),
       numIn("minCa", "CA ≥"), numIn("minPa", "PA ≥"),
-      h("button", { class: "btn small", onclick: () => { (L.f.conds ??= []).push({ field: pl ? "finishing" : "coaching", op: ">=", value: "" }); render(); } }, T("+ Συνθήκη", "+ Condition")),
-      h("button", { class: "btn small", onclick: () => { L.f = {}; L.q = ""; render(); search(kind, true, true); } }, T("Καθαρισμός όλων", "Clear all"))),
-    ...(L.f.conds ?? []).map((c: any, i: number) => condRow(kind, c, i))));
+      h("button", { class: "btn small", onclick: () => { (L.f.conds ??= []).push({ field: pl ? "finishing" : "coaching", op: ">=", value: "" }); render(); } }, T("+ Χαρακτηριστικό", "+ Attribute"))),
+      ...(L.f.conds ?? []).map((c: any, i: number) => condRow(kind, c, i))])));
   const wrap = h("div", { class: "ed-split" });
   m.append(wrap);
   wrap.append(listPane(kind), h("div", { class: "ed-panel card", id: "panel" }, panelContent()));
@@ -831,8 +899,8 @@ function draftCtx(kind: Kind): Ctx {
     jobs: () => Object.entries(state.lookups!.jobs).filter(([j]) => pl ? ["11", "12", "13", "14", "15"].includes(j) : !["11", "12", "13", "14", "15"].includes(j)) };
 }
 function field(ctx: Ctx, k: string, lo?: number, hi?: number, req = false): HTMLElement {
-  const cur = ctx.get(k);
-  const wrap = h("label", { class: "fld" + (ctx.changed(k) ? " changed" : "") }, h("span", { title: label(k) }, (POS_LABEL[k] ?? label(k)) + (req ? " *" : "") + (lo !== undefined && hi !== 20 ? ` (${lo}–${hi})` : "")));
+  const cur = ctx.get(k), hint = FIELD[k] ?? (POS_FIELDS.includes(k) ? FIELD._pos : hi === 20 ? FIELD._attr : null);
+  const wrap = h("label", { class: "fld" + (ctx.changed(k) ? " changed" : ""), "data-hint": hint ? T(...hint) : undefined }, h("span", { title: label(k) }, (POS_LABEL[k] ?? label(k)) + (req ? " *" : "") + (lo !== undefined && hi !== 20 && hi! < 1e6 ? ` (${lo}–${hi})` : "")));
   const on = (v: string) => { ctx.set(k, v); wrap.classList.toggle("changed", ctx.changed(k)); };
   let input: HTMLElement;
   if (k === "nation1" || k === "nation2") input = combo(cur, state.lookups!.nations, "", on, "", k === "nation2");
@@ -991,7 +1059,7 @@ function panelContent(): HTMLElement {
     state.pending.has(sid) || state.histEdit.has(sid) ? h("button", { class: "btn small", onclick: () => { state.pending.delete(sid); state.histEdit.delete(sid); profSel.delete("p" + sid); render(); } }, T("Ακύρωση αλλαγών του", "Discard their changes")) : "",
     h("button", { class: "btn small", title: T("Νέο άτομο με τις ίδιες θέσεις, χαρακτηριστικά, κρυφά, CA και PA. Όνομα, ηλικία, έθνος, σύλλογο, συμβόλαιο και ιστορικό τα βάζεις εσύ.", "A new person with the same positions, attributes, hidden attributes, CA and PA. You fill in name, age, nation, club, contract and history."), onclick: () => cloneFrom(p) }, T("⧉ Νέος με ίδια χαρακτηριστικά", "⧉ New with same abilities"))),
     roleBox(p),
-    h("div", { class: "ed-tabs" }, ...tabs.map(([id, l]) => h("button", { class: state.ptab === id ? "on" : "", onclick: () => { state.ptab = id; render(); } }, l))));
+    h("div", { class: "ed-tabs" }, ...tabs.map(([id, l]) => h("button", { class: state.ptab === id ? "on" : "", onclick: () => { state.ptab = id; render(); } }, l))), state.ptab === "hist" ? "" : hintBar());
   const ctx = personCtx(p), m = state.lookups!.meta;
   const nf = (list: any[], k: string) => { const x = list.find((y: any) => y.name === k); return field(ctx, k, x?.lo, x?.hi); };
   if (state.ptab === "main") box.append(h("div", { class: "fgrid" }, ...BASE_FIELDS.map(k => ["value", "wage", "caps", "goals"].includes(k) ? nf(m.staff, k) : field(ctx, k))),
@@ -1075,7 +1143,7 @@ function createForm(kind: Kind): HTMLElement {
     h("div", { class: "ed-name" }, pl ? T("Νέος παίκτης", "New player") : T("Νέο μέλος staff", "New member of staff")),
     h("p", { class: "small" }, cloneOf ? T(`Ίδιες ικανότητες με: ${cloneOf}. Βάλε όνομα, ημερομηνία γέννησης, έθνος και ό,τι άλλο θέλεις. Ιστορικό προσθέτεις αφού αποθηκευτεί.`, `Same abilities as ${cloneOf}. Fill in name, date of birth, nation and anything else. Add the history after it is saved.`)
       : T("Χρειάζεται όνομα και επώνυμο (ή κοινό όνομα), ημερομηνία γέννησης και εθνικότητα. Τα χαρακτηριστικά ξεκινούν από 10. Ιστορικό προσθέτεις αφού αποθηκευτεί.", "First and second name (or a common name), date of birth and nationality are needed. Attributes start at 10. Add the history after it is saved.")),
-    h("div", { class: "ed-tabs" }, ...tabs.map(([id, l]) => h("button", { class: state.ptab === id ? "on" : "", onclick: () => { state.ptab = id; render(); } }, l))),
+    h("div", { class: "ed-tabs" }, ...tabs.map(([id, l]) => h("button", { class: state.ptab === id ? "on" : "", onclick: () => { state.ptab = id; render(); } }, l))), hintBar(),
     ...body,
     state.errors.length ? h("div", { class: "msg bad" }, h("ul", { class: "errs" }, ...state.errors.map(e => h("li", {}, e)))) : "",
     h("div", { class: "row" }, h("button", { class: "btn primary", onclick: () => doCreate(kind) }, T("Δημιουργία και αποθήκευση", "Create and save")), h("button", { class: "btn", onclick: () => { state.creating = null; state.errors = []; render(); } }, T("Ακύρωση", "Cancel"))));
@@ -1137,7 +1205,7 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "7.1")))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "7.2")))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
     h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database.")),
@@ -1152,6 +1220,7 @@ function onMenu(a: string) {
   if (a.startsWith("tab:")) { go(a.slice(4) as typeof state.tab); return; }
   if (a.startsWith("theme:")) { setTheme(a.slice(6) === "light" ? "light" : "dark"); return; }
   if (a.startsWith("lang:")) { setLang(a.slice(5) === "en" ? "en" : "el"); return; }
+  if (a === "steps") { setSteps(!showSteps); return; }
   if (a === "open") { void pickDb(); return; }
   if (a === "reload") { if (state.dir) void openDb(state.dir); else void pickDb(); return; }
   if (a === "openFolder") { if (state.dir) void cm.open(state.dir); else toast(T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first.")); return; }
@@ -1206,7 +1275,6 @@ async function refreshClubScreen() {
 }
 function viewClubs(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, T("Σύλλογοι", "Clubs"))));
-  if (!state.info) { m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first."))); return; }
   const lk = state.lookups!;
   m.append(h("div", { class: "card ed-filters" }, h("div", { class: "row" },
     h("div", { class: "combo has-x grow" }, h("input", { type: "text", id: "cq", value: clubState.q, placeholder: T("Όνομα συλλόγου, έθνος ή club_id… (ψάχνει όσο γράφεις)", "Club name, nation or club_id… (searches as you type)"), oninput: (e: any) => { clubState.q = e.target.value; clubLive(); } }),
@@ -1236,7 +1304,7 @@ function clubPanel(): HTMLElement {
   const d = clubState.draft, box = h("div", {});
   const val = (k: string) => (k in d ? d[k] : String(c.row[k] ?? ""));
   const fld = (k: string, list?: string[]) => {
-    const wrap = h("label", { class: "fld" + (k in d ? " changed" : "") }, h("span", {}, CL[k] ? T(CL[k][0], CL[k][1]) : k));
+    const wrap = h("label", { class: "fld" + (k in d ? " changed" : ""), "data-hint": CLUB_FIELD[k] ? T(...CLUB_FIELD[k]) : undefined }, h("span", {}, CL[k] ? T(CL[k][0], CL[k][1]) : k));
     const on = (v: string) => { if (v === String(c.row[k] ?? "")) delete d[k]; else d[k] = v; wrap.classList.toggle("changed", k in d); paintSave(); };
     wrap.append(list ? combo(val(k), list, "", on, "", k === "reserve_division" || k === "last_division") : h("input", { type: ["long_name", "short_name"].includes(k) ? "text" : "number", value: val(k), oninput: (e: any) => on(e.target.value) }));
     return wrap;
@@ -1260,7 +1328,7 @@ function clubPanel(): HTMLElement {
   box.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "ed-name" }, c.row.long_name), h("div", { class: "small" }, `club_id ${c.club_id} · ${c.row.nation} · ${c.row.division || "—"}`)), h("button", { class: "btn danger", id: "delrow", onclick: () => deleteRow("clubs", c.club_id, c.row.long_name) }, T("Διαγραφή…", "Delete…")), saveBtn),
     h("div", { class: "ed-tabs" }, ...tabs.map(([id, l]) => h("button", { class: clubState.ctab === id ? "on" : "", onclick: () => { clubState.ctab = id; render(); } }, l))));
   if (clubState.ctab === "main") {
-    box.append(h("div", { class: "fgrid" }, lockName(fld("long_name"), "club", c.row.long_name), fld("short_name"), fld("nation", state.lookups!.nations), fld("division", clubState.divisions), fld("last_division", clubState.divisions), fld("reserve_division", clubState.divisions),
+    box.append(hintBar(), h("div", { class: "fgrid" }, lockName(fld("long_name"), "club", c.row.long_name), fld("short_name"), fld("nation", state.lookups!.nations), fld("division", clubState.divisions), fld("last_division", clubState.divisions), fld("reserve_division", clubState.divisions),
       ...["reputation", "cash", "training", "professional_status", "last_position", "attendance", "min_attendance", "max_attendance", "plc"].map(k => fld(k))),
       c.row.division ? swapRow(c) : "",
       h("div", { class: "small" }, (c.stadium ? T(`Γήπεδο: ${c.stadium.name} (${num(c.stadium.capacity)} θέσεις)`, `Stadium: ${c.stadium.name} (${num(c.stadium.capacity)} capacity)`) : "") + (c.rivals.length ? " · " + T("Αντίπαλοι: ", "Rivals: ") + c.rivals.join(", ") : "")));
@@ -1373,7 +1441,6 @@ async function openWorld(id: number) {
 }
 function viewWorld(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, T("Έθνη & Διοργανώσεις", "Nations & Competitions"))));
-  if (!state.info) { m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first."))); return; }
   const subs: [typeof worldState.sub, string][] = [["nations", T("Έθνη", "Nations")], ["club", T("Διοργανώσεις συλλόγων", "Club competitions")], ["nation", T("Διοργανώσεις εθνικών", "International competitions")]];
   m.append(h("div", { class: "ed-tabs" }, ...subs.map(([id, l]) => h("button", { class: worldState.sub === id ? "on" : "", onclick: () => { worldState.sub = id; worldState.cur = null; worldState.q = ""; render(); } }, l))));
   const q = norm2(worldState.q);
@@ -1390,7 +1457,7 @@ function viewWorld(m: HTMLElement) {
     h("div", { class: "tbl ed-tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...cols.map(([, l]) => h("th", {}, l)))), body)));
   m.append(h("div", { class: "ed-split" }, left, h("div", { class: "ed-panel card" }, worldPanel())));
 }
-const norm2 = (s: string) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+function norm2(s: string): string { return String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
 function worldPanel(): HTMLElement {
   const c = worldState.cur;
   if (!c) return h("div", { class: "small ed-empty" }, T("Διάλεξε από τη λίστα.", "Pick one from the list."));
@@ -1466,6 +1533,8 @@ function worldPanel(): HTMLElement {
 // ================================================================ check database
 const checkState = { res: null as any[] | null, pick: new Set<string>(), open: new Set<string>(), running: false, target: "auto" as "auto" | "original" | "bosman" };
 const CHECK_T: Record<string, [string, string]> = {
+  utf8_text: ["Ονόματα σωσμένα ως UTF-8 (το παιχνίδι δείχνει «JoÃ£o»)", "Names saved as UTF-8 (the game shows “JoÃ£o”)"],
+  euro_cfg: ["Δεν υπάρχει euro.cfg στον φάκελο της βάσης", "No euro.cfg in the database folder"],
   brazil_cup: ["Exe που κλείνουν όταν διαλέξεις τη Βραζιλία", "Game exes that close when Brazil is chosen"],
   links_box: ["Άτομα με σύνδεση σε στοιχεία που δεν υπάρχουν", "People linked to data that does not exist"],
   links_kept: ["Συνδέσεις έξω από τον πίνακα, που το παιχνίδι ακολουθεί", "Links past the end of a table that the game follows"],
@@ -1523,6 +1592,8 @@ const CHECK_T: Record<string, [string, string]> = {
   orphans: ["Στοιχεία παίκτη / staff χωρίς άτομο", "Player / staff data that belongs to nobody"],
 };
 const INFO_T: Record<string, string> = {
+  utf8_text: "Το παιχνίδι διαβάζει ένα byte για κάθε γράμμα (Windows-1252). Αυτά τα ονόματα τα έσωσε άλλο πρόγραμμα ως UTF-8, με δύο byte, γι' αυτό φαίνονται λάθος (JoÃ£o αντί για João). Η διόρθωση τα γράφει όπως τα διαβάζει το παιχνίδι, και τα ίδια ονόματα στο player_setup.cfg.",
+  euro_cfg: "Κάθε βάση έχει δικό της euro.cfg (οι ευρωπαϊκές διοργανώσεις), που μπαίνει μαζί της στον φάκελο Data του παιχνιδιού. Χωρίς αυτό, ή με το euro.cfg άλλης βάσης, ένα νέο παιχνίδι μπορεί να σταματήσει στο «Initialising game data». Αντίγραψε το euro.cfg ΑΥΤΗΣ της βάσης δίπλα στα αρχεία .dat. Μερικές παλιές βάσεις παίζουν χωρίς αυτό, γι' αυτό είναι μόνο προειδοποίηση.",
   brazil_cup: "Το exe δίπλα στη βάση έχει κλειστό το Brazilian Champions Cup (Big On-Off Switch). Όταν η Βραζιλία είναι στα πρωταθλήματα ενός νέου παιχνιδιού, το παιχνίδι γεμίζει αυτό το κύπελλο χωρίς να δει αν υπάρχει, και κλείνει αμέσως χωρίς μήνυμα (δοκιμασμένο μέσα στο παιχνίδι). Μη διαλέξεις τη Βραζιλία με αυτό το exe. Λύση είναι ένα νέο exe: στο «Προσαρμογή στο CM0102» άφησε τη Βραζιλία ανοιχτή, ή κλείσε την με τσεκαρισμένο το «Κρύψε τα κλειστά πρωταθλήματα», ώστε να μη διαλέγεται.",
   links_box: "Ο αριθμός των στοιχείων παίκτη, των στοιχείων staff ή των προτιμήσεων ενός ατόμου είναι έξω από εκείνον τον πίνακα. Το παιχνίδι βγάζει ένα κουτί σφάλματος για το καθένα και συνεχίζει χωρίς τα στοιχεία. Οι άλλοι έλεγχοι χρειάζονται αυτές τις συνδέσεις, γι' αυτό τρέχουν αφού διορθωθεί αυτό. Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
   links_kept: "Ο αριθμός μιας άλλης εγγραφής είναι μεγαλύτερος από όσες έχει ο πίνακάς της, και το παιχνίδι δεν το ελέγχει: η σύνδεση δείχνει σε μνήμη μετά τον πίνακα. Το τι θα φανεί ή θα χρησιμοποιηθεί είναι τυχαίο, και το παιχνίδι μπορεί να κλείσει. Όσες συνδέσεις χρειάζεται η εγγραφή (έθνος, σύλλογος, όνομα ενός ατόμου) μένουν: διάλεξε τη σωστή στην επεξεργασία. Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
@@ -1538,7 +1609,7 @@ const INFO_T: Record<string, string> = {
   hist_year: "Ο επίσημος editor τις αφαιρεί στον έλεγχο.",
   hist_noclub: "Σεζόν χωρίς σύλλογο, ή με σύλλογο που δεν υπάρχει στη βάση.",
   job_records: "Π.χ. Player χωρίς στοιχεία παίκτη: τότε το παιχνίδι φτιάχνει δικά του (τυχαία ημερομηνία γέννησης, χαρακτηριστικά). Η διόρθωση προσθέτει τα στοιχεία (χαρακτηριστικά από 10).",
-  dob_range: "Το παιχνίδι κρατάει ημερομηνίες παικτών μόνο 02/01/1950–01/01/1987 και staff 02/01/1925–01/01/1972. Άλλαξέ τες στον editor αν σε ενδιαφέρουν.",
+  dob_range: "Σε νέο παιχνίδι παίρνουν τυχαία ημερομηνία γέννησης οι παίκτες κάτω από 14 ή πάνω από 50 ετών, και το staff κάτω από 29 ή πάνω από 75 (η ηλικία της πρώτης μέρας, σε παρένθεση). Το ίδιο ισχύει στις επόμενες σεζόν του CM 01/02 Bosman Edition, που κρατά την ηλικία όλων. Με τον κανόνα του players_of_any_age κρατούν την ημερομηνία τους παίκτες 10 ως 60 και staff 16 ως 90. Άλλαξέ τες αν σε ενδιαφέρουν.",
   duplicates: "Δες τους και σβήσε τον επιπλέον αν είναι το ίδιο άτομο.",
   no_place_nat: "Υπάρχει και στη βάση της SI και το παιχνίδι παίζει κανονικά· οι επιπλέον απλώς δεν χρησιμοποιούνται από την εθνική.",
   u21_short: "Η U21 ενός έθνους παίρνει παίκτες του έθνους που γεννήθηκαν το 1980 ή αργότερα (21 χρόνια πριν το 2001). Το παιχνίδι φτιάχνει εικονικούς παίκτες όταν λείπουν, εκτός από έθνος με πάνω από 500 άτομα (0x90dd5d): τότε η ομάδα μένει λίγη και ένας αγώνας με λιγότερους από 11 σταματά με «virtual_staff..cpp 195», «match_eng..cpp 612» ή «652». Η βάση της SI έχει μερικά τέτοια έθνη· με αλλαγμένο έτος εκκίνησης χωρίς μετακίνηση ημερομηνιών, όλα τα μεγάλα. Η διόρθωση προσθέτει νεαρούς παίκτες (γεννημένοι 1981-1985, ικανότητα 40-60) σε συλλόγους του έθνους, μέχρι 15, με ονόματα του έθνους· είναι φτιαγμένοι από το πρόγραμμα, έλεγξέ τους στους Παίκτες.",
@@ -1579,7 +1650,9 @@ const INFO_T: Record<string, string> = {
   derived: "Οι λίστες των συλλόγων (ποιος έχει ποια θέση), πόσοι χρησιμοποιούν κάθε όνομα, και σύλλογοι / άτομα ανά έθνος, ξαναμετρημένα από τα άτομα. Η βάση της SI έχει ήδη μερικά από αυτά.",
   orphans: "Μάλλον απομεινάρια άλλου εργαλείου. Ο editor τα αφήνει όπως είναι.",
 };
-const FIX_T: Record<string, [string, string]> = { links_box: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_kept: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_none: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_np: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards_third: ["Καθάρισμα της τρίτης θέσης", "Clear the third place"], links_two_clubs: ["Έξω από εκείνη τη λίστα", "Take them out of that list"], hist_key: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], hist_more: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], eng_rep: ["Φήμη 1000", "Raise their reputation to 1000"], coach_slots: ["Νέο μέτρημα των λιστών", "Recount the club lists"], euro_cfg_names: ["Αφαίρεση των επικεφαλίδων", "Remove those headers"], division_size: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], division_size_exe: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], zone_nations: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], zone_nations_exe: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], squad_twice: ["Μία θέση για τον καθένα", "Keep one place each"], u21_short: ["Προσθήκη νεαρών παικτών", "Add young players"], reserve_short: ["Συμπλήρωση μέχρι 15", "Fill up to 15"], div_no_nation: ["Έθνος της κατηγορίας τους", "Give them the nation of their division"], setup_stop: ["Αφαίρεση των γραμμών", "Remove those lines"], hist_orphan: ["Αφαίρεση", "Remove"], hist_year: ["Αφαίρεση", "Remove"], hist_noclub: ["Αφαίρεση", "Remove"], job_records: ["Προσθήκη των στοιχείων που λείπουν", "Add the missing data"], name_runs: ["Τα ονόματα κάθε χώρας μαζί", "Put the names of each nation together"], name_index: ["Διόρθωση μετρήματος", "Correct the counts"], derived: ["Νέο μέτρημα", "Recount"] };
+const FIX_T: Record<string, [string, string]> = { links_box: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_kept: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_none: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_np: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards_third: ["Καθάρισμα της τρίτης θέσης", "Clear the third place"], links_two_clubs: ["Έξω από εκείνη τη λίστα", "Take them out of that list"], hist_key: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], hist_more: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], eng_rep: ["Φήμη 1000", "Raise their reputation to 1000"], coach_slots: ["Νέο μέτρημα των λιστών", "Recount the club lists"], euro_cfg_names: ["Αφαίρεση των επικεφαλίδων", "Remove those headers"], division_size: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], division_size_exe: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], zone_nations: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], zone_nations_exe: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], squad_twice: ["Μία θέση για τον καθένα", "Keep one place each"], u21_short: ["Προσθήκη νεαρών παικτών", "Add young players"], reserve_short: ["Συμπλήρωση μέχρι 15", "Fill up to 15"], div_no_nation: ["Έθνος της κατηγορίας τους", "Give them the nation of their division"], setup_stop: ["Αφαίρεση των γραμμών", "Remove those lines"], hist_orphan: ["Αφαίρεση", "Remove"], hist_year: ["Αφαίρεση", "Remove"], hist_noclub: ["Αφαίρεση", "Remove"], job_records: ["Προσθήκη των στοιχείων που λείπουν", "Add the missing data"], name_runs: ["Τα ονόματα κάθε χώρας μαζί", "Put the names of each nation together"], name_index: ["Διόρθωση μετρήματος", "Correct the counts"], derived: ["Νέο μέτρημα", "Recount"],
+  dob_range: ["Η πιο κοντινή ηλικία που δέχεται το παιχνίδι", "Give them the nearest age the game accepts"], no_place: ["Απλοί παίκτες, ή φεύγουν από τον σύλλογο", "Make them plain players, or let them leave the club"], club_no_nation: ["Έθνος στον σύλλογο", "Give the club a nation"],
+  utf8_text: ["Διόρθωση των ονομάτων", "Repair them"], setup_warn: ["Αφαίρεση όσων αγνοεί το παιχνίδι, σύλλογος στις υπόλοιπες", "Remove the lines the game skips, name the club on the others"] };
 const SIDE_T: Record<string, string> = {
   links_box: "Το άτομο δεν έχει πια τέτοια στοιχεία. Μετά ο έλεγχος «Άτομα που η θέση τους θέλει στοιχεία που δεν έχουν» του δίνει νέα.",
   links_kept: "Η εγγραφή έχει εκεί «κανένα» μέχρι να διαλέξεις άλλο.",
@@ -1729,6 +1802,30 @@ function dupBulkBar(src: DupSrc): HTMLElement {
     sel.size ? h("button", { class: "btn small primary", onclick: () => run(0) }, T("Κράτα τον 1ο", "Keep the 1st")) : "",
     sel.size ? h("button", { class: "btn small primary", onclick: () => run(1) }, T("Κράτα τον 2ο", "Keep the 2nd")) : "");
 }
+/** a long explanation: its first sentence, and the rest when it is asked for */
+function explain(text: string): HTMLElement {
+  const m = text.length > 190 ? /^.{40,}?[.!·;)]\s(?=[A-ZΑ-ΩΆ-Ώ“«"0-9])/su.exec(text) : null;
+  if (!m) return h("div", { class: "small" }, text);
+  const rest = h("span", { hidden: "" }, text.slice(m[0].length));
+  const more = h("button", { class: "linkbtn", onclick: () => { rest.hidden = false; more.remove(); } }, T("περισσότερα…", "more…"));
+  return h("div", { class: "small" }, m[0], rest, more);
+}
+/** the button that fixes what is ticked */
+function applyFixes(): HTMLElement {
+  const n = checkState.pick.size;
+  return h("button", { class: "btn primary", disabled: !n, onclick: async () => {
+    if (!(await ask(T(`Να γίνουν ${checkState.pick.size} διορθώσεις; Κρατιέται αντίγραφο ασφαλείας.`, `Apply ${checkState.pick.size} fixes? A backup is kept.`)))) return;
+    try {
+      const r = await core("edValidateFix", T("Διόρθωση και νέος έλεγχος…", "Fixing and checking again…"), state.dir, [...checkState.pick], checkState.target);
+      checkState.res = r.checks; checkState.pick = new Set();
+      logged("check", `Check database fixes: ${Object.entries(r.done).map(([k, v]) => `${k} ${v}`).join(", ")}`, r.backup);
+      toast(T("Έγινε. Αντίγραφο: ", "Done. Backup: ") + r.backup);
+      state.info = await core("dbInfo", null, state.dir);
+      for (const k of ["players", "nonplayers"] as Kind[]) state.list[k].res = null;
+      render();
+    } catch (e: any) { toast(e.message); }
+  } }, n ? T(`Εφαρμογή ${n} διορθώσεων`, `Apply ${n} fixes`) : T("Εφαρμογή διορθώσεων", "Apply fixes"));
+}
 function viewCheck(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, T("Έλεγχος βάσης", "Check database")),
     state.info && dupState.tab === "check" ? h("label", { class: "small", title: T("Για ποιο παιχνίδι είναι η βάση. «Αυτόματα»: Bosman Edition αν ο φάκελος βρίσκεται μέσα σε φάκελο παιχνιδιού Bosman.", "Which game the database is for. “Automatic”: Bosman Edition when the folder is inside a Bosman Edition game folder.") },
@@ -1736,41 +1833,35 @@ function viewCheck(m: HTMLElement) {
         ...([["auto", T("Αυτόματα", "Automatic")], ["original", "Original / patched"], ["bosman", "Bosman Edition"]] as [string, string][]).map(([v, l]) => h("option", { value: v, selected: checkState.target === v ? "" : undefined }, l)))) : "",
     state.info && dupState.tab === "check" && checkState.res?.some(c => c.count) ? h("button", { class: "btn", onclick: saveCheckReport }, T("Αποθήκευση αναφοράς…", "Save report…")) : "",
     state.info && dupState.tab === "check" ? h("button", { class: "btn primary", onclick: runCheck }, checkState.res ? T("Νέος έλεγχος", "Check again") : T("Έλεγχος", "Check")) : ""));
-  if (!state.info) { m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first."))); return; }
   m.append(h("div", { class: "ed-tabs" }, ...[["check", T("Έλεγχος και διορθώσεις", "Check and fixes")], ["index", T("Ευρετήρια", "Indexes")], ["quality", T("Αναφορά ποιότητας", "Quality report")], ["repair", T("Επιδιόρθωση", "Repair")]].map(([id, l]) => h("button", { class: dupState.tab === id ? "on" : "", onclick: () => { dupState.tab = id; render(); } }, l))));
   if (dupState.tab !== "check") { toolSections(m, [dupState.tab]); return; }
-  m.append(h("p", { class: "sub" }, T("Ομάδες προβλημάτων με όλα τα ευρήματα· διαλέγεις τι θα διορθωθεί. Οι διορθώσεις γράφονται μαζί, με ένα αντίγραφο ασφαλείας.", "Problems in groups with every finding; you choose what gets fixed. Fixes are written together, with one backup.")));
   const res = checkState.res;
-  if (!res) return;
+  if (!res) { m.append(h("div", { class: "card choose" }, h("div", { class: "big" }, T("Θα ξεκινήσει το παιχνίδι με αυτή τη βάση;", "Will The Game Start With This Database?")),
+    h("p", {}, T("Ο έλεγχος κρατά λίγα δευτερόλεπτα και δεν αλλάζει τίποτα.", "The check takes a few seconds and changes nothing.")), h("div", {}, h("button", { class: "btn primary big", onclick: runCheck }, T("Έλεγχος", "Check"))))); return; }
   m.append(readyBanner(res));
+  const canFix = res.filter((c: any) => c.count && c.fix), stopFix = canFix.filter((c: any) => c.level === "stop");
+  if (canFix.length) m.append(h("div", { class: "row fixbar" },
+    stopFix.length ? h("button", { class: "btn", onclick: () => { stopFix.forEach((c: any) => checkState.pick.add(c.id)); render(); } }, T(`Τσέκαρε όσα σταματούν το παιχνίδι (${stopFix.length})`, `Tick those that stop the game (${stopFix.length})`)) : "",
+    checkState.pick.size ? h("button", { class: "btn", onclick: () => { checkState.pick.clear(); render(); } }, T("Κανένα", "None")) : h("span", { class: "small" }, T("Τσέκαρε πιο κάτω ό,τι θέλεις να διορθωθεί. Όσα δεν έχουν κουτάκι δεν διορθώνονται αυτόματα.", "Tick below what you want fixed. Those without a box cannot be fixed automatically.")),
+    h("span", { class: "grow" }), applyFixes()));
   const RANK: Record<string, number> = { stop: 0, warn: 1, info: 2 };
   const sorted = [...res].sort((a: any, b: any) => (a.count ? 0 : 1) - (b.count ? 0 : 1) || RANK[a.level] - RANK[b.level]);
+  const fine: HTMLElement[] = [];
   for (const c of sorted) {
     const bosmanLoans = c.id === "setup_stop" && c.level === "info";
     const t = bosmanLoans ? T("Δανεισμοί που σταματούν το αρχικό παιχνίδι (το Bosman Edition τους προσπερνά)", "Loans that stop the original game (Bosman Edition skips them)") : CHECK_T[c.id] ? T(CHECK_T[c.id][0], CHECK_T[c.id][1]) : c.title, ok = c.count === 0;
-    m.append(h("div", { class: "card checkcard" + (ok ? " ok" : " lvlcard-" + c.level) },
+    const put = (x: HTMLElement) => ok ? fine.push(x) : m.append(x);
+    put(h("div", { class: "card checkcard" + (ok ? " ok" : " lvlcard-" + c.level) },
       h("div", { class: "row" },
         c.fix && !ok ? h("input", { type: "checkbox", checked: checkState.pick.has(c.id), onchange: (e: any) => { e.target.checked ? checkState.pick.add(c.id) : checkState.pick.delete(c.id); render(); } }) : h("span", { class: "chk" }, ok ? "✔" : "ℹ"),
         h("b", { class: "grow" }, t), ok ? "" : h("span", { class: "chip lvl-" + c.level }, LEVEL_T[c.level] ? T(LEVEL_T[c.level][0], LEVEL_T[c.level][1]) : c.level),
         h("span", { class: "chip " + (ok ? "ok" : c.fix ? "warn" : "") }, ok ? T("εντάξει", "fine") : num(c.count)),
         c.fix && !ok ? h("span", { class: "small" }, "→ " + (FIX_T[c.id] ? T(FIX_T[c.id][0], FIX_T[c.id][1]) : c.fix)) : ""),
-      h("div", { class: "small" }, (bosmanLoans && lang === "el" ? "Η βάση βρίσκεται σε φάκελο CM 01/02 Bosman Edition, που προσπερνά μόνο του αυτές τις γραμμές, άρα εδώ είναι πληροφορία. Το αρχικό cm0102.exe και οι patched εκδόσεις του θα σταματούσαν. " : "") + (lang === "el" && INFO_T[c.id] ? INFO_T[c.id] : c.info)),
+      explain((bosmanLoans && lang === "el" ? "Η βάση βρίσκεται σε φάκελο CM 01/02 Bosman Edition, που προσπερνά μόνο του αυτές τις γραμμές, άρα εδώ είναι πληροφορία. Το αρχικό cm0102.exe και οι patched εκδόσεις του θα σταματούσαν. " : "") + (lang === "el" && INFO_T[c.id] ? INFO_T[c.id] : c.info)),
       !ok && c.fix && c.sideEffects ? h("div", { class: "small" }, h("b", {}, T("Παρενέργειες: ", "Side effects: ")), lang === "el" && SIDE_T[c.id] ? SIDE_T[c.id] : c.sideEffects) : "",
       findings(c)));
   }
-  if (checkState.pick.size) m.append(h("div", { class: "row" }, h("span", { class: "grow" }),
-    h("button", { class: "btn primary", onclick: async () => {
-      if (!(await ask(T(`Να γίνουν ${checkState.pick.size} διορθώσεις; Κρατιέται αντίγραφο ασφαλείας.`, `Apply ${checkState.pick.size} fixes? A backup is kept.`)))) return;
-      try {
-        const r = await core("edValidateFix", T("Διόρθωση και νέος έλεγχος…", "Fixing and checking again…"), state.dir, [...checkState.pick], checkState.target);
-        checkState.res = r.checks; checkState.pick = new Set();
-        logged("check", `Check database fixes: ${Object.entries(r.done).map(([k, v]) => `${k} ${v}`).join(", ")}`, r.backup);
-        toast(T("Έγινε. Αντίγραφο: ", "Done. Backup: ") + r.backup);
-        state.info = await core("dbInfo", null, state.dir);
-        for (const k of ["players", "nonplayers"] as Kind[]) state.list[k].res = null;
-        render();
-      } catch (e: any) { toast(e.message); }
-    } }, T(`Εφαρμογή ${checkState.pick.size} διορθώσεων`, `Apply ${checkState.pick.size} fixes`))));
+  if (fine.length) m.append(fold("finechecks", T(`Εντάξει: ${fine.length} έλεγχοι`, `Fine: ${fine.length} checks`), ...fine));
 }
 
 // ================================================================ shared pickers
@@ -1858,7 +1949,6 @@ async function openMore(id: number) {
 }
 function viewMore(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, T("Γήπεδα, πόλεις, βραβεία, διαιτητές, χρώματα", "Stadiums, cities, awards, officials, colours"))));
-  if (!state.info) { m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first."))); return; }
   const subs: [typeof moreState.sub, string][] = [["stadiums", T("Γήπεδα", "Stadiums")], ["cities", T("Πόλεις", "Cities")], ["awards", T("Βραβεία", "Awards")], ["officials", T("Διαιτητές", "Officials")], ["colours", T("Χρώματα", "Colours")]];
   m.append(h("div", { class: "ed-tabs" }, ...subs.map(([id, l]) => h("button", { class: moreState.sub === id ? "on" : "", onclick: () => { moreState.sub = id; moreState.cur = null; moreState.q = ""; moreState.list = []; render(); moreLoad(); } }, l))));
   const q = norm2(moreState.q), sub = moreState.sub;
@@ -1966,7 +2056,6 @@ async function backupsLoad() {
 }
 function viewBackups(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, T("Αντίγραφα ασφαλείας & ιστορικό αλλαγών", "Backups & change log")), h("button", { class: "btn", onclick: backupsLoad }, T("Ανανέωση", "Refresh"))));
-  if (!state.info) { m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first."))); return; }
   m.append(h("div", { class: "ed-tabs" }, ...[["backups", T("Αντίγραφα ασφαλείας", "Backups")], ["log", T("Ιστορικό αλλαγών", "Change log")]].map(([id, l]) => h("button", { class: bkState.tab === id ? "on" : "", onclick: () => { bkState.tab = id; render(); } }, l))));
   if (bkState.tab === "log") {
     if (!bkState.log.length) { m.append(h("div", { class: "small" }, T("Καμία καταγεγραμμένη αλλαγή ακόμα (καταγράφονται από την έκδοση 1.4.0).", "No changes logged yet (logged from version 1.4.0 on)."))); return; }
@@ -1974,7 +2063,6 @@ function viewBackups(m: HTMLElement) {
       h("tbody", {}, ...bkState.log.map((e: any) => h("tr", {}, h("td", { style: "white-space:nowrap" }, new Date(e.when).toLocaleString(lang === "el" ? "el" : "en")), h("td", {}, e.summary), h("td", { class: "small" }, e.backup))))))));
     return;
   }
-  m.append(h("p", { class: "sub" }, T("Πριν από κάθε αποθήκευση κρατιέται αντίγραφο των αρχείων που αλλάζουν. Η επαναφορά βάζει πίσω αυτά τα αρχεία (και κρατάει πρώτα αντίγραφο των τωρινών, ώστε να μπορείς να την αναιρέσεις).", "Before every save a copy of the files that change is kept. Restoring puts those files back (and first keeps a copy of the current ones, so you can undo it).")));
   if (!bkState.list.length) { m.append(h("div", { class: "small" }, T("Κανένα αντίγραφο.", "No backups."))); return; }
   if (bkState.list.length > 1) m.append(pruneCard());
   const mb = (n: number) => (n / 1048576).toFixed(1) + " MB";
@@ -1997,18 +2085,15 @@ function viewBackups(m: HTMLElement) {
 // ---------------------------------------------------------------- screens made of the CM Database Tool 2.x sections
 function viewDupsScreen(m: HTMLElement) {
   m.append(h("h1", {}, T("Διπλά & παρόμοια", "Duplicates & similar")));
-  if (!needDb(m)) return;
   m.append(h("div", { class: "ed-tabs" }, ...[["exact", T("Ίδιο όνομα και γέννηση", "Same name and birth")], ["similar", T("Παρόμοια ονόματα", "Similar names")]].map(([id, l]) => h("button", { class: dupState.sub === id ? "on" : "", onclick: () => { dupState.sub = id; render(); if (id === "exact" && !dupSrc.groups) loadDups(); } }, l))));
   if (dupState.sub === "similar") toolSections(m, ["similar"]); else viewDups(m);
 }
 function viewCompare(m: HTMLElement) {
   m.append(h("h1", {}, T("Σύγκριση βάσεων", "Compare databases")));
-  if (!needDb(m)) return;
   toolSections(m, ["compare"]);
 }
 function viewTemplates(m: HTMLElement) {
   m.append(h("h1", {}, T("Πρότυπα XLSX", "XLSX templates")));
-  if (!needDb(m)) return;
   toolSections(m, ["templates"]);
 }
 /** keep only the newest backups (from CM Database Tool 2.x) */
@@ -2041,15 +2126,14 @@ function tiles(items: [string, string, string][], cur: string, set: (v: string) 
   return h("div", { class: "grid tiles" }, ...items.map(([id, t, d]) => h("div", { class: "tile" + (cur === id ? " sel" : ""), onclick: () => set(id) }, h("div", { class: "t" }, t), h("div", { class: "d" }, d))));
 }
 function viewExport(m: HTMLElement) {
-  m.append(h("h1", {}, T("Εξαγωγή", "Export")), h("p", { class: "sub" }, T("Βγάζει έναν πίνακα της βάσης σε αρχείο που ανοίγει στο Excel. Μην αλλάζεις τη στήλη staff_id / club_id και τα ονόματα των στηλών, γιατί με αυτά γίνεται η αντιστοίχιση στην εισαγωγή.", "Writes a table of the database to a file that opens in Excel. Do not change the staff_id / club_id columns or the column names: the import uses them to match rows.")));
-  if (!needDb(m)) return;
-  m.append(h("div", { class: "card" }, h("h3", {}, T("Τι θέλεις να εξαγάγεις", "What to export")), tiles(EXPORT_KINDS(), state.exportKind, v => { state.exportKind = v; render(); })));
-  m.append(h("div", { class: "card" }, h("h3", {}, T("Μορφή αρχείου", "File format")), h("div", { class: "grid tiles" }, ...FMTS().map(([id, t]) => h("div", { class: "tile" + (state.exportFmt === id ? " sel" : ""), onclick: () => { state.exportFmt = id; render(); } }, h("div", { class: "t" }, t)))),
-    state.exportFmt === "xlsx" && h("p", { class: "d" }, T("Στο Excel οι στήλες είναι χωρισμένες σε ομάδες με διαφορετικό χρώμα κεφαλίδας (στοιχεία, έθνος, σύλλογος/συμβόλαιο, ικανότητα/φήμη, κρυφά χαρακτηριστικά, θέσεις, τεχνικά, ψυχικά, σωματικά, τερματοφύλακα). Με τα κουμπιά [−] / [+] πάνω από τις στήλες κλείνεις ή ανοίγεις κάθε ομάδα. Η πρώτη γραμμή και η στήλη staff_id μένουν σταθερές όταν κυλάς.", "In Excel the columns are split into groups with different header colours (identity, nationality, club/contract, ability/reputation, hidden attributes, positions, technical, mental, physical, goalkeeping). Use the [−] / [+] buttons above the columns to collapse or expand each group. The first row and the staff_id column stay in place while you scroll."))));
+  m.append(h("h1", {}, T("Εξαγωγή", "Export")));
+  m.append(h("div", { class: "card" }, h("h3", {}, T("1. Τι θέλεις να εξαγάγεις", "1. What to export")), tiles(EXPORT_KINDS(), state.exportKind, v => { state.exportKind = v; render(); })));
+  m.append(h("div", { class: "card" }, h("h3", {}, T("2. Μορφή αρχείου", "2. File format")), h("div", { class: "grid tiles" }, ...FMTS().map(([id, t]) => h("div", { class: "tile" + (state.exportFmt === id ? " sel" : ""), onclick: () => { state.exportFmt = id; render(); } }, h("div", { class: "t" }, t)))),
+    state.exportFmt === "xlsx" && fold("xlsxcols", T("Πώς είναι το αρχείο Excel", "What the Excel file looks like"), h("p", { class: "d" }, T("Στο Excel οι στήλες είναι χωρισμένες σε ομάδες με διαφορετικό χρώμα κεφαλίδας (στοιχεία, έθνος, σύλλογος/συμβόλαιο, ικανότητα/φήμη, κρυφά χαρακτηριστικά, θέσεις, τεχνικά, ψυχικά, σωματικά, τερματοφύλακα). Με τα κουμπιά [−] / [+] πάνω από τις στήλες κλείνεις ή ανοίγεις κάθε ομάδα. Η πρώτη γραμμή και η στήλη staff_id μένουν σταθερές όταν κυλάς.", "In Excel the columns are split into groups with different header colours (identity, nationality, club/contract, ability/reputation, hidden attributes, positions, technical, mental, physical, goalkeeping). Use the [−] / [+] buttons above the columns to collapse or expand each group. The first row and the staff_id column stay in place while you scroll.")))));
   if (["players", "nonplayers", "staff", "clubs"].includes(state.exportKind)) {
     ensureLookups();
     const lk = state.lookups;
-    m.append(h("div", { class: "card" }, h("h3", {}, T("Φίλτρο (προαιρετικό)", "Filter (optional)")),
+    m.append(h("div", { class: "card" }, h("h3", {}, T("3. Μόνο ένα έθνος ή ένας σύλλογος (προαιρετικό)", "3. Only one nation or club (optional)")),
       h("p", { class: "d" }, T("Άφησέ τα κενά για να εξαχθούν όλα. Γράψε για να φιλτράρεται η λίστα και διάλεξε ακριβές όνομα (βελάκια + Enter ή κλικ).", "Leave them empty to export everything. Type to narrow the list and pick an exact name (arrows + Enter, or click).")),
       h("div", { class: "row wrap" },
         h("label", { class: "d" }, T("Έθνος: ", "Nation: "), combo(state.exportNation, lk ? lk.nations : [], T("π.χ. Greece", "e.g. Greece"), v => { state.exportNation = v; })),
@@ -2107,12 +2191,11 @@ function renderReport(r: any): HTMLElement {
   return box;
 }
 function viewImport(m: HTMLElement) {
-  m.append(h("h1", {}, T("Εισαγωγή", "Import")), h("p", { class: "sub" }, T("Διάβασε ένα αρχείο Excel ή CSV. Πρώτα γίνεται προεπισκόπηση χωρίς εγγραφή. Αν έστω μία γραμμή έχει λάθος, δεν γράφεται τίποτα. Πριν από κάθε εγγραφή παίρνεται αντίγραφο ασφαλείας και μετά η βάση ξαναδιαβάζεται για επαλήθευση.", "Read an Excel or CSV file. A preview is shown first and nothing is written. If even one row has an error, nothing is written. A backup is taken before every write and the database is re-read afterwards to verify it.")));
-  if (!needDb(m)) return;
+  m.append(h("h1", {}, T("Εισαγωγή", "Import")));
   const k = state.importKind, canCreate = (k === "players" || k === "nonplayers") && state.info.canCreatePeople;
   const reset = () => { state.report = null; state.annotated = null; state.skipRows = null; state.aliases = {}; state.dupTicks = {}; };
-  m.append(h("div", { class: "card" }, h("h3", {}, T("Τι περιέχει το αρχείο", "What the file contains")), tiles(IMPORT_KINDS(), k, v => { state.importKind = v; reset(); render(); })));
-  m.append(h("div", { class: "card" }, h("h3", {}, T("Αρχείο", "File")), h("div", { class: "row" },
+  m.append(h("div", { class: "card" }, h("h3", {}, T("1. Τι περιέχει το αρχείο", "1. What the file contains")), tiles(IMPORT_KINDS(), k, v => { state.importKind = v; reset(); render(); })));
+  m.append(h("div", { class: "card" }, h("h3", {}, T("2. Αρχείο", "2. File")), h("div", { class: "row" },
     h("div", { class: "path" + (state.importFile ? "" : " empty") }, state.importFile || T("Δεν έχει επιλεγεί αρχείο", "No file selected")),
     h("div", { class: "d" }, T("ή σύρε το αρχείο πάνω στο παράθυρο", "or drag the file onto the window")),
     h("button", { class: "btn", onclick: async () => { const f = await cm.pickOpen(T("Αρχείο εισαγωγής", "Import file"), [{ name: "Excel / CSV", extensions: ["xlsx", "csv"] }]); if (f) { setImportFile(f); } } }, T("Επιλογή αρχείου…", "Choose file…")))));
@@ -2126,10 +2209,10 @@ function viewImport(m: HTMLElement) {
     ["both", T("Ενημέρωση + προσθήκη", "Update + add"), T("Αν το staff_id υπάρχει στη βάση, ενημερώνεται. Αν λείπει ή δεν υπάρχει, δημιουργείται νέο άτομο.", "If the staff_id exists in the database the person is updated. If it is missing or unknown, a new person is created.")],
   ];
   const modeCard = peopleKind
-    ? h("div", { class: "card" }, h("h3", {}, T("Τι να γίνει με τις γραμμές", "What should happen to the rows")),
+    ? h("div", { class: "card" }, h("h3", {}, T("3. Τι να γίνει με τις γραμμές", "3. What should happen to the rows")),
         canCreate ? tiles(modes, mode, v => { state.mode = v; reset(); render(); }) : h("div", { class: "msg warn" }, T("Η δημιουργία νέων ατόμων δεν είναι διαθέσιμη σε αυτή τη βάση· οι γραμμές θα ενημερώσουν υπάρχοντα άτομα.", "Creating new people is not available in this database; rows will update existing people.")),
         canCreate && state.info.players + state.info.nonPlayers <= 5 && mode === "add" && h("p", { class: "d" }, T("Η βάση είναι σχεδόν κενή, γι' αυτό προτείνεται η «Προσθήκη νέων».", "The database is almost empty, so “Add as new” is suggested.")))
-    : h("div", { class: "card" }, h("h3", {}, T("Τι θα γίνει", "What will happen")), h("p", { class: "d" }, k === "clubs" ? T("Οι γραμμές ενημερώνουν υπάρχοντες συλλόγους (με club_id ή όνομα).", "Rows update existing clubs (by club_id or name).") : T("Οι γραμμές ενημερώνουν τα κοινά στοιχεία υπαρχόντων ατόμων (με staff_id). Δεν δημιουργούνται νέα άτομα.", "Rows update the common data of existing people (by staff_id). Nobody new is created.")));
+    : h("div", { class: "card" }, h("h3", {}, T("3. Τι θα γίνει", "3. What will happen")), h("p", { class: "d" }, k === "clubs" ? T("Οι γραμμές ενημερώνουν υπάρχοντες συλλόγους (με club_id ή όνομα).", "Rows update existing clubs (by club_id or name).") : T("Οι γραμμές ενημερώνουν τα κοινά στοιχεία υπαρχόντων ατόμων (με staff_id). Δεν δημιουργούνται νέα άτομα.", "Rows update the common data of existing people (by staff_id). Nobody new is created.")));
   m.append(modeCard);
   const sw = (key: string, title: string, desc: string, enabled = true) =>
     h("label", { class: "opt" + (enabled ? "" : " dis") }, h("input", { type: "checkbox", checked: enabled && state.opt[key], disabled: !enabled, onchange: (e: any) => { state.opt[key] = e.target.checked; reset(); render(); } }), h("div", {}, h("div", {}, title), h("div", { class: "d" }, desc)));
@@ -2166,7 +2249,8 @@ function viewImport(m: HTMLElement) {
   };
   const r = state.report, fresh = r && !r.fatal && state.previewKey === curKey();
   m.append(h("div", { class: "row" }, h("button", { class: "btn primary", onclick: () => run(false) }, T("Προεπισκόπηση (δεν γράφει)", "Preview (writes nothing)")),
-    h("button", { class: "btn danger", disabled: !(fresh && r.ok && !r.applied && (r.rowsToChange || r.rowsToCreate)), onclick: () => run(true) }, T("Εφαρμογή αλλαγών", "Apply changes"))));
+    h("button", { class: "btn danger", disabled: !(fresh && r.ok && !r.applied && (r.rowsToChange || r.rowsToCreate)), onclick: () => run(true) }, T("Εφαρμογή αλλαγών", "Apply changes")),
+    fresh ? "" : h("span", { class: "small" }, state.importFile ? T("Η εφαρμογή ανοίγει μετά την προεπισκόπηση.", "Apply opens after the preview.") : T("Διάλεξε πρώτα αρχείο.", "Choose a file first."))));
   if (r && !r.fatal && (r.errors.length || r.rowsSkipped || (r.fixes && r.fixes.length))) {
     m.append(h("div", { class: "card" }, h("h3", {}, T("Αρχείο με σημειωμένα προβλήματα (XLSX)", "File with the problems marked (XLSX)")),
       h("p", { class: "d" }, T("Δημιουργεί αντίγραφο του αρχείου σου όπου οι γραμμές με πρόβλημα είναι χρωματισμένες: κόκκινο = λάθος (τα κελιά που φταίνε πιο έντονα), πορτοκαλί = παραλείφθηκε, κίτρινο = διορθώθηκε αυτόματα. Οι στήλες _row, _status και _problems εξηγούν τι να αλλάξεις· τις διορθώνεις και ξανακάνεις εισαγωγή.", "Creates a copy of your file in which the rows with problems are coloured: red = error (the guilty cells in a stronger red), orange = left out, yellow = repaired automatically. The _row, _status and _problems columns say what to change; fix them and import again.")),
@@ -2185,7 +2269,7 @@ async function refreshInfoQuiet() { try { state.info = (await cm.call("dbInfo", 
 // ---------------------------------------------------------------- blank database tab
 function viewBlank(m: HTMLElement) {
   const b = state.blank;
-  m.append(h("h1", {}, T("Κενή βάση", "Blank database")), h("p", { class: "sub" }, T("Δημιουργεί έναν νέο φάκελο βάσης από ένα πρότυπο: κρατά συλλόγους, έθνη, διοργανώσεις και πίνακες ονομάτων, αλλά αφαιρεί όλους τους παίκτες και το staff. Μετά μπορείς να τη γεμίσεις από Excel/CSV με την καρτέλα «Εισαγωγή» (με «Δημιουργία νέων ατόμων»). Το πρότυπο δεν αλλάζει.", "Creates a new database folder from a template: it keeps clubs, nations, competitions and name tables but removes all players and staff. Afterwards you can fill it from Excel/CSV in the “Import” tab (with “Create new people”). The template is not changed.")));
+  m.append(h("h1", {}, T("Κενή βάση", "Blank database")));
   const pick = (label: string, val: string, set: (v: string) => void, title: string) => h("div", { class: "card" }, h("h3", {}, label), h("div", { class: "row" },
     h("div", { class: "path" + (val ? "" : " empty") }, val || T("Δεν έχει επιλεγεί φάκελος", "No folder selected")),
     h("button", { class: "btn", onclick: async () => { const d = await cm.pickFolder(title, val || undefined); if (d) { set(d); render(); } } }, T("Επιλογή φακέλου…", "Choose folder…"))));
@@ -2208,9 +2292,7 @@ function viewBlank(m: HTMLElement) {
 // ---------------------------------------------------------------- adapt an older database (CM 98/99, 99/00, 00/01 ...) to the CM0102 exe
 function viewAdapt(m: HTMLElement) {
   const a = state.adapt;
-  m.append(h("h1", {}, T("Προσαρμογή στο CM0102", "Adapt to CM0102")),
-    h("p", { class: "sub" }, T("Ο exe του CM0102 ψάχνει μια λίστα ονομάτων (διοργανώσεις, βραβεία, χρώματα, σύλλογοι). Μια βάση από άλλο παιχνίδι (π.χ. CM 00/01) δεν τα έχει όλα και το παιχνίδι σταματά με σφάλμα. Εδώ βρίσκονται τα ονόματα που λείπουν και φτιάχνονται έτοιμα αρχεία για αντικατάσταση στον φάκελο Data: η βάση σου δεν αλλάζει ποτέ.",
-      "The CM0102 exe looks for a list of names (competitions, awards, colours, clubs). A database from another game (e.g. CM 00/01) does not have them all, and the game stops with an error. This finds the missing names and makes ready files to put in the Data folder. Your database is never changed.")));
+  m.append(h("h1", {}, T("Προσαρμογή στο CM0102", "Adapt to CM0102")));
   if (!a.src && state.dir) a.src = state.dir;
   const pathRow = (val: string, empty: string) => h("div", { class: "path" + (val ? "" : " empty") }, val || empty);
   m.append(h("div", { class: "card" }, h("h3", {}, T("1. Η βάση που θα προσαρμοστεί (φάκελος Data)", "1. The Database To Adapt (Data Folder)")),
@@ -2241,13 +2323,13 @@ function viewAdapt(m: HTMLElement) {
     p.missing === 0 && h("div", { class: "msg ok" }, T("✔ Δεν λείπει κανένα όνομα: η βάση ταιριάζει ήδη με τον exe. Μπορεί να χρειάζονται μόνο τα αρχεία κειμένου.", "✔ No name is missing: the database already fits the exe. Maybe only the text files are needed.")),
     p.missing > 150 && h("div", { class: "msg warn" }, T("Πολλά ονόματα λείπουν: πιθανόν η βάση φτιάχτηκε για δικό της exe (π.χ. Saturn, ρετρό βάσεις). Η προσαρμογή τη φέρνει στα ονόματα του απλού CM0102, όχι στον δικό της exe.", "Many names are missing: the database was probably made for an exe of its own (e.g. Saturn, retro databases). This brings it to the names of the plain CM0102, not to its own exe.")),
     p.unresolved.length > 0 && h("div", { class: "msg warn" }, T("Δεν γίνονται εδώ (μένουν στο «Fix names» του CM Start Year, που αλλάζει τον exe): ", "Not possible here (left to CM Start Year's \"Fix names\", which changes the exe): "), p.unresolved.slice(0, 12).join(", ") + (p.unresolved.length > 12 ? ` … +${p.unresolved.length - 12}` : "")),
-    p.items.length > 0 && h("div", { class: "tablewrap" }, h("table", { class: "adtable" }, h("thead", {}, h("tr", {}, ...[T("Τι", "Kind"), T("Όνομα που ψάχνει ο exe", "Name The Exe Looks For"), T("Ενέργεια", "Action"), T("Λεπτομέρειες", "Details"), T("Ναι", "Do")].map(x => h("th", {}, x)))),
+    p.items.length > 0 && fold("adaptnames", T(`Δες και άλλαξε κάθε όνομα (${num(p.items.length)})`, `See and change every name (${num(p.items.length)})`), h("div", { class: "tablewrap" }, h("table", { class: "adtable" }, h("thead", {}, h("tr", {}, ...[T("Τι", "Kind"), T("Όνομα που ψάχνει ο exe", "Name The Exe Looks For"), T("Ενέργεια", "Action"), T("Λεπτομέρειες", "Details"), T("Ναι", "Do")].map(x => h("th", {}, x)))),
       longRows("tbody", {}, p.items, (it: any) => h("tr", {},
         h("td", {}, it.kind), h("td", {}, it.name),
         h("td", {}, it.action === "add" && it.kind === "nation" ? T("νέο έθνος + 2 εθνικές", "new nation + 2 teams") : it.action === "add" && it.kind === "club" ? T("νέος άδειος σύλλογος", "new empty club") : it.action === "add" ? T("νέα άδεια εγγραφή", "new empty row") : it.action === "rename" ? T("μετονομασία «", "rename \"") + (it.target?.name ?? "") + (lang === "el" ? "»" : "\"") : it.action === "filler" ? T("άδειος σύλλογος «", "empty club \"") + (it.target?.name ?? "") + (lang === "el" ? "»" : "\"") : T("δεν γίνεται", "cannot")),
         h("td", { class: "d" }, it.reason),
         h("td", {}, (it.action === "rename" || it.action === "filler" || (it.action === "add" && (it.kind === "nation" || it.kind === "club"))) ? h("input", { type: "checkbox", checked: on(it), onchange: (e: any) => { a.off[it.id] = e.target.checked; } }) : "")), "adapt"))),
-    h("p", { class: "d" }, T("Μια μετονομασία που κλείνεις γίνεται νέα άδεια εγγραφή (σύλλογοι: μένει όπως είναι). Μετονομάζονται μόνο εγγραφές της ίδιας χώρας με τις ίδιες λέξεις· οι σύλλογοι παίρνουν μόνο άδειες θέσεις χωρίς παίκτες.", "A rename that you turn off becomes a new empty row (clubs: left as they are). Only rows of the same nation with the same words are renamed; clubs only take empty places that have no players."))));
+      h("p", { class: "d" }, T("Μια μετονομασία που κλείνεις γίνεται νέα άδεια εγγραφή (σύλλογοι: μένει όπως είναι). Μετονομάζονται μόνο εγγραφές της ίδιας χώρας με τις ίδιες λέξεις· οι σύλλογοι παίρνουν μόνο άδειες θέσεις χωρίς παίκτες.", "A rename that you turn off becomes a new empty row (clubs: left as they are). Only rows of the same nation with the same words are renamed; clubs only take empty places that have no players.")))));
   if (p.text.length) m.append(h("div", { class: "card" }, h("h3", {}, T("Αρχεία κειμένου του παιχνιδιού", "Text Files Of The Game")),
     h("p", { class: "d" }, T(`Από τον φάκελο του CM0102: ${p.text.filter((x: any) => x.status === "copy").length} αντικαθίστανται (άλλο μέγεθος), ${p.text.filter((x: any) => x.status === "new").length} λείπουν από τη βάση, ${p.text.filter((x: any) => x.status === "same").length} είναι ήδη ίδια.`,
       `From the CM0102 folder: ${p.text.filter((x: any) => x.status === "copy").length} differ and are replaced, ${p.text.filter((x: any) => x.status === "new").length} are missing in the database, ${p.text.filter((x: any) => x.status === "same").length} are already the same.`)),
@@ -2285,8 +2367,8 @@ function viewAdapt(m: HTMLElement) {
     a.exe && gl.length > 0 && h("div", { class: "tablewrap" }, h("table", { class: "adtable" }, h("thead", {}, h("tr", {}, ...[T("Διοργάνωση χωρίς χώρα που λείπει από τη βάση", "Competition Without A Nation That The Database Lacks"), T("Κλείσε", "Switch Off")].map(x => h("th", {}, x)))),
       h("tbody", {}, ...gl.map(g => h("tr", {}, h("td", {}, g.name + " (" + g.label + ")"), h("td", {}, h("input", { type: "checkbox", checked: glOn(g), onchange: (e: any) => { a.glOff[g.label] = e.target.checked; } }))))))),
     a.exe && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.hide, onchange: (e: any) => { a.hide = e.target.checked; render(); } }), h("div", {}, T("Κρύψε τα κλειστά πρωταθλήματα και από την οθόνη επιλογής πρωταθλημάτων (νέο παιχνίδι)", "Also Hide The Switched-Off Leagues On The League Selection Screen (New Game)"))),
-    a.exe && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.keepNames, onchange: (e: any) => { a.keepNames = e.target.checked; } }), h("div", {}, T("Κράτα τα ονόματα της βάσης: τα έθνη, τα πρωταθλήματα και τα βραβεία δεν μετονομάζονται (π.χ. German Bundesliga, Soviet Top League)· το exe αλλάζει και ψάχνει τα ονόματα της βάσης. Παίξε το παιχνίδι στα αγγλικά.", "Keep the database's names: nations, competitions and awards are not renamed (e.g. German Bundesliga, Soviet Top League); the exe is changed to look for the names of the database. Play the game in English."))),
-    a.exe && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.offShort, onchange: (e: any) => { a.offShort = e.target.checked; } }), h("div", {}, T("Κλείσε ένα πρωτάθλημα που δεν γεμίζει (λιγότεροι σύλλογοι από όσους θέλει το exe) αντί να προσθέσεις κενούς συλλόγους. Δεν έχει δοκιμαστεί: κύπελλα και άνοδοι της χώρας μπορεί να μείνουν χωρίς σύλλογο.", "Switch off a league that cannot be filled (fewer clubs than the exe needs) instead of adding empty clubs. Untested: the cups and promotions of that nation may be left without clubs."))),
+    a.exe && fold("adaptmore", T("Σπάνιες επιλογές", "Options that few need"), h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.keepNames, onchange: (e: any) => { a.keepNames = e.target.checked; } }), h("div", {}, T("Κράτα τα ονόματα της βάσης: τα έθνη, τα πρωταθλήματα και τα βραβεία δεν μετονομάζονται (π.χ. German Bundesliga, Soviet Top League)· το exe αλλάζει και ψάχνει τα ονόματα της βάσης. Παίξε το παιχνίδι στα αγγλικά.", "Keep the database's names: nations, competitions and awards are not renamed (e.g. German Bundesliga, Soviet Top League); the exe is changed to look for the names of the database. Play the game in English."))),
+      h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.offShort, onchange: (e: any) => { a.offShort = e.target.checked; } }), h("div", {}, T("Κλείσε ένα πρωτάθλημα που δεν γεμίζει (λιγότεροι σύλλογοι από όσους θέλει το exe) αντί να προσθέσεις κενούς συλλόγους. Δεν έχει δοκιμαστεί: κύπελλα και άνοδοι της χώρας μπορεί να μείνουν χωρίς σύλλογο.", "Switch off a league that cannot be filled (fewer clubs than the exe needs) instead of adding empty clubs. Untested: the cups and promotions of that nation may be left without clubs.")))),
     a.exe && h("p", { class: "d" }, T("Προεπιλογή: κλειστά όσα δεν έχουν σχεδόν καθόλου συλλόγους στη βάση.", "Default: switched off when the database has hardly any clubs there."))));
   m.append(h("div", { class: "card" }, h("h3", {}, T("4. Δημιουργία αρχείων", "4. Make The Files")),
     h("div", { class: "opts" },
@@ -2327,22 +2409,24 @@ const JOBS: [number, string, string, string, string][] = [
   [15, "Player/Coach", "Παίκτης που είναι και coach", "θέση coach + θέση στην αποστολή", "coach place + a squad place"],
 ];
 function viewHelp(m: HTMLElement) {
-  const sec = (title: string, ...kids: (HTMLElement | string)[]) => h("div", { class: "card help" }, h("h3", {}, title), ...kids);
+  const sec = (title: string, ...kids: (HTMLElement | string)[]) => h("details", { class: "fold help" }, h("summary", {}, title), ...kids);
   const ul = (...items: (HTMLElement | string)[]) => h("ul", {}, ...items.map(i => h("li", {}, i)));
   const ol = (...items: (HTMLElement | string)[]) => h("ol", {}, ...items.map(i => h("li", {}, i)));
   const c = (s: string) => h("code", {}, s);
-  m.append(h("h1", {}, T("Οδηγίες", "Guide")),
-    sec(T("Το μενού", "The menu"),
-      ul(T("Επεξεργασία: παίκτες, staff, σύλλογοι, έθνη, διοργανώσεις, γήπεδα, πόλεις, βραβεία, διαιτητές και δανεισμοί αλλάζουν κατευθείαν μέσα στο πρόγραμμα. Κάθε αποθήκευση ελέγχεται, κρατά αντίγραφο και επαληθεύεται.", "Edit: players, staff, clubs, nations, competitions, stadiums, cities, awards, officials and loans are changed right in the program. Every save is checked, backed up and verified."),
-        T("Διαγραφή συλλόγου, γηπέδου ή πόλης: κουμπί «Διαγραφή…» δίπλα στο όνομα. Πρώτα βλέπεις τι το χρησιμοποιεί και τι αλλάζει μαζί. Ό,τι χρειάζεται το παιχνίδι δεν σβήνεται, και λέει τον λόγο. Για γήπεδο ή πόλη που χρησιμοποιείται διαλέγεις άλλο στη θέση του.", "Deleting a club, stadium or city: the “Delete…” button beside its name. You first see what uses it and what changes with it. What the game needs is not deleted, and the reason is shown. For a stadium or city in use you choose another to take its place."),
-        T("Excel: εξαγωγή, εισαγωγή και πρότυπα για μαζικές αλλαγές σε Excel/CSV.", "Excel: export, import and templates for bulk changes in Excel/CSV."),
-        T("Συντήρηση: «Έλεγχος βάσης» (και «Έλεγχος πριν το παιχνίδι» στη «Βάση δεδομένων»), διπλά και παρόμοια άτομα, σύγκριση με άλλη βάση, αντίγραφα και ιστορικό αλλαγών, κενή βάση.", "Maintenance: “Check database” (and “Check before playing” on the “Database” screen), duplicate and similar people, comparison with another database, backups and change log, blank database."),
-        T("«Αναίρεση τελευταίας αλλαγής» (στο πλάι): γυρίζει πίσω την τελευταία αλλαγή, όποια οθόνη κι αν την έκανε (και εισαγωγές από Excel). Πατώντας ξανά πας ένα-ένα βήμα πίσω.", "“Undo last change” (at the side): takes back the last change, whichever screen made it (Excel imports too). Press again to go back one step at a time."))),
-    sec(T("Γρήγορη εκκίνηση", "Quick start"),
-      ol(T("Στη «Βάση δεδομένων» διάλεξε τον φάκελο Data (αυτόν με το index.dat). Δούλευε πάντα σε ΑΝΤΙΓΡΑΦΟ και δοκίμασε το αποτέλεσμα στο παιχνίδι.", "In “Database” choose the Data folder (the one with index.dat). Always work on a COPY and test the result in the game."),
-        T("Στην «Εξαγωγή» βγάλε τον πίνακα που θέλεις σε Excel ή CSV και άλλαξε τιμές. Κενό κελί = καμία αλλαγή, οπότε μπορείς να κρατήσεις μόνο τις στήλες που αλλάζεις μαζί με το staff_id (ή club_id).", "In “Export” write the table you want to Excel or CSV and change values. An empty cell = no change, so you may keep only the columns you change together with staff_id (or club_id)."),
-        T("Στην «Εισαγωγή» διάλεξε τι εισάγεις και το αρχείο, κάνε «Προεπισκόπηση» και, αν όλα είναι σωστά, «Εφαρμογή αλλαγών».", "In “Import” choose what you import and the file, press “Preview” and, if everything is right, “Apply changes”."),
-        T("Δοκίμασε τη βάση στον Editor ή στο παιχνίδι. Αν κάτι πάει στραβά, επαναφέρεις τα αρχεία από το αντίγραφο ασφαλείας.", "Test the database in the Editor or the game. If something goes wrong, restore the files from the backup."))),
+  // first what somebody wants to do, step by step; under it the details, all closed. The search box opens what matches
+  const how = (title: string, tab: string, steps: string[], open = false) => h("details", { class: "fold help", open: open ? "" : undefined }, h("summary", {}, title), ol(...steps),
+    tab ? h("button", { class: "btn small", onclick: () => startTask(tab) }, T("Άνοιξε τη σελίδα", "Open the page")) : "");
+  const jobs = TASKS.flatMap(([, x]) => x).map(([id, t]) => { const g = GUIDE[id === "ready" ? "check" : id]; return how(T(...t), id, g.steps.map(x => T(...x)), helpFrom === (id === "ready" ? "check" : id)); });
+  const others = ["import", "more", "templates"].map(id => how(NAV().flatMap(([, x]) => x).find(([t]) => t === id)![1], id, GUIDE[id].steps.map(x => T(...x)), helpFrom === id));
+  const found = h("p", { class: "small" });
+  const q = h("input", { type: "text", class: "efilter", placeholder: T("Ψάξε στις οδηγίες…", "Search the guide…"), oninput: (e: any) => {
+    const words = plain(e.target.value).split(/\s+/).filter(Boolean); let n = 0;
+    for (const d of m.querySelectorAll<HTMLDetailsElement>("details.help")) { const hit = words.every(w => plain(d.textContent ?? "").includes(w)); d.hidden = !hit; if (words.length) d.open = hit; if (hit) n++; }
+    found.textContent = words.length ? T(`${n} θέματα`, `${n} topics`) : "";
+  } });
+  m.append(h("h1", {}, T("Οδηγίες", "Guide")), q, found,
+    h("h2", {}, T("Πώς γίνεται", "How to")), ...[...EXTRA_HOW.map(([t, steps]) => how(T(...t), "", steps.map(x => T(...x)))), ...jobs, ...others].sort((a, b) => Number(b.hasAttribute("open")) - Number(a.hasAttribute("open"))),   // the page F1 was pressed on comes first
+    h("h2", {}, T("Λεπτομέρειες", "Details")),
     sec(T("Εργαλεία και λειτουργίες", "Tools and features"),
       ul(T("Διπλές εγγραφές στο αρχείο εισαγωγής: μετά την προεπισκόπηση εμφανίζονται ομάδες γραμμών που μοιάζουν με το ίδιο άτομο. Κρατιέται η πρώτη, αλλά μπορείς να τσεκάρεις όποιες θέλεις (και όλες) και να πατήσεις «Εφαρμογή επιλογών».", "Duplicate rows in the import file: after the preview, groups of rows that look like the same person are shown. The first is kept, but you can tick any rows you like (all of them too) and press “Apply choices”."),
         T("Παρόμοια ονόματα (Διπλά & παρόμοια → Παρόμοια ονόματα): ξεχωριστή αναζήτηση για πιθανούς διπλούς που ΔΕΝ είναι ίδιοι. Βρίσκει συνώνυμα μικρά ονόματα (Alex/Alexander), ίδιο common name και ονόματα με 1-2 γράμματα διαφορά, αρκεί να έχουν κοντινό έτος γέννησης (ρυθμίζεται) ή ίδιο σύλλογο. Μπορείς να δώσεις δικό σου αρχείο συνωνύμων. Πολλά αποτελέσματα θα είναι διαφορετικά άτομα, γι' αυτό η διαγραφή είναι πάντα δική σου επιλογή.", "Similar names (Duplicates & similar → Similar names): a separate search for possible duplicates that are NOT identical. It finds synonym first names (Alex/Alexander), the same common name and names that differ by 1-2 letters, as long as the year of birth is close (adjustable) or the club is the same. You can supply your own synonyms file. Many results will be different people, so deleting is always your own choice."),
@@ -2356,16 +2440,7 @@ function viewHelp(m: HTMLElement) {
         T("Μετά από κάθε εισαγωγή υπάρχει «↶ Αναίρεση αυτής της εισαγωγής» (επαναφορά από το αντίγραφο ασφαλείας). Θέμα Σκούρο/Ανοιχτό κάτω αριστερά.", "After every import there is “↶ Undo this import” (restores from the backup). Dark/Light theme is at the bottom left."),
         T("Σύγκριση δύο βάσεων και επεξεργασία κάθε ατόμου, συλλόγου και έθνους μέσα στο πρόγραμμα.", "Compare two databases, and edit every person, club and nation inside the program."),
         T("Στα σφάλματα εισαγωγής, τα ίδια λάθη ομαδοποιούνται (με φίλτρο). Για άγνωστους συλλόγους/έθνη προτείνονται τα πιο κοντινά ονόματα της βάσης με ένα κλικ.", "Import errors are grouped (with a filter). For unknown clubs/nations the closest names in the database are offered with one click."))),
-    sec(T("Οι καρτέλες", "The tabs"),
-      ul(T("Βάση δεδομένων: φορτώνει τον φάκελο και δείχνει πόσα άτομα, σύλλογοι κ.λπ. έχει, και αν υπάρχουν προβλήματα. Τα πορτοκαλί μηνύματα για ρόστερ/μετρητές είναι ασυνέπειες που υπήρχαν ήδη στη βάση· το πρόγραμμα δεν τις επιδεινώνει.", "Database: loads the folder and shows how many people, clubs, etc. it has and whether there are problems. Orange messages about rosters/counters are inconsistencies that were already in the database; the program does not make them worse."),
-        T("Εξαγωγή: παίκτες, staff, σύλλογοι, έθνη, διοργανώσεις σε XLSX ή CSV.", "Export: players, staff, clubs, nations, competitions as XLSX or CSV."),
-        T("Εισαγωγή: αλλάζει υπάρχοντα άτομα/συλλόγους ή δημιουργεί νέα άτομα από XLSX ή CSV.", "Import: edits existing people/clubs or creates new people from XLSX or CSV."),
-        T("Κενή βάση: φτιάχνει νέο φάκελο βάσης χωρίς παίκτες και staff, ή κρατώντας μόνο τους παίκτες (αφαιρεί μόνο το staff).", "Blank database: creates a new database folder without players and staff, or keeping the players (removing only the staff)."),
-        T("Παίκτες / Staff: ψάχνουν όσο γράφεις, με όνομα, σύλλογο, έθνος ή staff_id, και με προχωρημένα φίλτρα (CA, PA, χαρακτηριστικά…).", "Players / Staff: they search as you type, by name, club, nation or staff_id, with advanced filters (CA, PA, attributes…)."),
-        T("Συντήρηση: «Έλεγχος βάσης» (έλεγχος και διορθώσεις, ευρετήρια, αναφορά ποιότητας, επιδιόρθωση), «Διπλά & παρόμοια», «Σύγκριση βάσεων», «Αντίγραφα & ιστορικό» (επαναφορά, καθαρισμός, ιστορικό αλλαγών), «Κενή βάση». Τα πρότυπα XLSX είναι στην ομάδα Excel.", "Maintenance: “Check database” (check and fixes, indexes, quality report, repair), “Duplicates & similar”, “Compare databases”, “Backups & log” (restore, clean-up, change log), “Blank database”. The XLSX templates are in the Excel group."),
-        T("Θέμα (σκούρο/ανοιχτό) και γλώσσα (Ελληνικά/English) αλλάζουν από την αριστερή στήλη· οι επιλογές σου θυμούνται. Μπορείς να σύρεις αρχεία ή φακέλους πάνω στο παράθυρο.", "Theme (dark/light) and language (Greek/English) are changed in the left column; your choices are remembered. You can drag files or folders onto the window."),
-        T("Οδηγίες και Σχετικά: αυτή η σελίδα και πληροφορίες για την έκδοση και τις ευχαριστίες.", "Guide and About: this page and information about the version and credits."))),
-    sec(T("Έλεγχοι της βάσης (Εργαλεία 6 και 7)", "Database checks (Tools 6 and 7)"),
+    sec(T("Έλεγχος βάσης: ευρετήρια και αναφορά ποιότητας", "Check Database: indexes and quality report"),
       ul(T("Έλεγχος ευρετηρίων: βλέπει αν κάθε άτομο δείχνει στη σωστή εγγραφή παίκτη, staff και προτιμήσεων, και αν δύο άτομα μοιράζονται την ίδια εγγραφή. Μόνο διαβάζει. Οι «ορφανές» εγγραφές (που δεν ανήκουν σε κανέναν) είναι φυσιολογικές σε πολλές κοινοτικές βάσεις και ακίνδυνες. Οτιδήποτε άλλο σημαίνει σπασμένη βάση: δούλεψε σε αντίγραφο και μην εισάγεις πάνω της.", "Index check: tests whether every person points to the right player, staff and preferences record, and whether two people share one record. Read only. “Orphan” records (that belong to nobody) are normal in many community databases and harmless. Anything else means a damaged database: work on a copy and do not import into it."),
         T("Αναφορά ποιότητας: ψάχνει ύποπτα δεδομένα (χωρίς έθνος ή γέννηση, year_of_birth που δεν ταιριάζει, CA πάνω από PA, μηδενικές φήμες, συμβόλαιο που λήγει πριν αρχίσει, διπλός αριθμός φανέλας, κενά μέσα στα ονόματα). Μόνο διαβάζει. Είναι ενδείξεις και όχι πάντα λάθη: οι παλιές βάσεις έχουν πολλά πεδία άδεια. Το αρχείο XLSX έχει κάθε άτομο και τον λόγο.", "Quality report: looks for suspicious data (no nation or birth date, a year_of_birth that does not match, CA above PA, zero reputations, a contract that ends before it starts, a repeated squad number, stray spaces in names). Read only. These are hints, not always errors: old databases leave many fields empty. The XLSX file lists every person and the reason."),
         T("Αντιγραφή σφάλματος: δίπλα σε κάθε μήνυμα σφάλματος υπάρχει κουμπί που αντιγράφει το κείμενο (με την έκδοση και τη μορφή V1/V2) για να το στείλεις.", "Copy error: next to every error message there is a button that copies the text (with the version and the V1/V2 format) so you can send it on.")),
@@ -2401,11 +2476,11 @@ function viewHelp(m: HTMLElement) {
         T("Ό,τι δεν δώσεις παίρνει προεπιλογή: χαρακτηριστικά 10, θέσεις 1 (οι 8 πρώτες), μισθός 100, φήμες 1, κρυφά χαρακτηριστικά 10.", "Anything you do not give gets a default: attributes 10, positions 1 (the first 8), wage 100, reputations 1, hidden attributes 10."),
         T("Τα ονόματα πρέπει να χωράνε στη γραμματοσειρά του παιχνιδιού: λατινικά, τονούμενα και τσεχικά/πολωνικά γράμματα, όχι ελληνικά. Μέχρι 50 χαρακτήρες.", "Names must fit the game's font: Latin, accented and Czech/Polish letters, not Greek. Up to 50 characters."),
         T("Η δημιουργία δουλεύει και σε βάσεις V1 και σε βάσεις V2.", "Creation works in both V1 and V2 databases."),
-        T("Για να περάσεις μια ολόκληρη εξαγωγή σε κενή βάση: σβήσε τη στήλη staff_id (ή άφησέ τη κενή) και κάνε εισαγωγή με «Δημιουργία νέων ατόμων».", "To move a whole export into a blank database: clear the staff_id column (or leave it empty) and import with “Create new people”."))),
-    sec(T("Πρότυπα XLSX (Εργαλεία → 5)", "XLSX templates (Tools → 5)"),
+        T("Για να περάσεις μια ολόκληρη εξαγωγή σε κενή βάση: σβήσε τη στήλη staff_id (ή άφησέ τη κενή) και κάνε εισαγωγή με «Προσθήκη νέων».", "To move a whole export into a blank database: clear the staff_id column (or leave it empty) and import with “Add as new”."))),
+    sec(T("Πρότυπα XLSX", "XLSX templates"),
       ul(T("Κάθε πρότυπο είναι άδειο αρχείο Excel με τις σωστές στήλες, φύλλο «Notes» (τι σημαίνει κάθε στήλη και ποιες τιμές δέχεται), φύλλο «Jobs» και, αν έχεις επιλέξει βάση, φύλλα «Nations» και «Clubs» με τα ονόματα που αναγνωρίζει η βάση σου. Αντίγραψε από εκεί τα ονόματα ακριβώς όπως είναι.", "Every template is an empty Excel file with the right columns, a “Notes” sheet (what each column means and which values it accepts), a “Jobs” sheet and, if a database is selected, “Nations” and “Clubs” sheets with the names your database recognises. Copy the names from there exactly as they are."),
         T("Βασικό = ταυτότητα, εθνικότητες, σύλλογος/ρόλος/συμβόλαιο, μισθός/αξία, διεθνείς εμφανίσεις και γκολ (Int. Caps/Goals), CA/PA, φήμες, θέσεις και πλευρές (για staff: τα βασικά χαρακτηριστικά staff). Πλήρες = όλες οι στήλες, με όλα τα χαρακτηριστικά.", "Basic = identity, nationalities, club/job/contract, wage/value, international caps and goals (Int. Caps/Goals), CA/PA, reputations, positions and sides (for staff: the main staff attributes). Full = all columns with every attribute."),
-        T("Νέα άτομα: χωρίς staff_id. Στην Εισαγωγή διάλεξε το αρχείο και τσέκαρε «Δημιουργία νέων ατόμων»· προτείνεται και η αυτόματη διόρθωση.", "New people: no staff_id. In Import choose the file and tick “Create new people”; the automatic repair is recommended too."),
+        T("Νέα άτομα: χωρίς staff_id. Στην Εισαγωγή διάλεξε το αρχείο και πάτα «Προσθήκη νέων»· προτείνεται και η αυτόματη διόρθωση.", "New people: no staff_id. In Import choose the file and press “Add as new”; the automatic repair is recommended too."),
         T("Διόρθωση υπαρχόντων: η πρώτη στήλη είναι το staff_id. Συμπλήρωσε μόνο όσες στήλες αλλάζουν και άφησε τα άλλα κενά (κενό = καμία αλλαγή). Αλλάζουν και τα ονόματα (first_name, second_name, common_name· λατινικά γράμματα)· αν αφήσεις κενό όνομα, μένει το τωρινό. Τα staff_id τα βρίσκεις στις λίστες Παίκτες/Staff ή από μια εξαγωγή.", "Correct existing people: the first column is staff_id. Fill only the columns that change and leave the others empty (empty = no change). Names can be changed too (first_name, second_name, common_name; Latin letters); an empty name cell keeps the current name. You find the staff_ids in the Players/Staff lists or in an export."),
         T("Μπορείς να σβήσεις στήλες που δεν χρειάζεσαι, αλλά όχι να τις μετονομάσεις. Ημερομηνίες γράφονται ΗΗ/ΜΜ/ΕΕΕΕ.", "You may delete columns you do not need but not rename them. Dates are written DD/MM/YYYY."))),
     sec(T("Αυτόματη διόρθωση", "Automatic repair"),
@@ -2506,7 +2581,6 @@ async function loadBackups() {
   render();
 }
 function toolSections(m: HTMLElement, only: string[]) {
-  if (!needDb(m)) return;
   const t = state.tools, i = state.info, d = i.derived;
   if (only.includes("repair")) {
   // 1. repair
@@ -2625,7 +2699,7 @@ function toolSections(m: HTMLElement, only: string[]) {
   m.append(h("div", { class: "card" }, h("h3", {}, T("Πρότυπα XLSX για εισαγωγή", "XLSX templates for import")),
     h("p", { class: "d" }, T("Φτιάχνει ένα άδειο αρχείο Excel με τις σωστές στήλες. Περιλαμβάνει φύλλο «Notes» με οδηγίες και επιτρεπτές τιμές, φύλλο «Jobs» και, αν έχεις επιλέξει βάση, φύλλα «Nations» και «Clubs» με τα ονόματα της βάσης σου. Το αρχείο δεν ανοίγει μόνο του.", "Creates an empty Excel file with the right columns. It has a “Notes” sheet with instructions and allowed values, a “Jobs” sheet and, if a database is selected, “Nations” and “Clubs” sheets with the names of your database. The file does not open by itself.")),
     h("h4", {}, T("Νέα άτομα (χωρίς staff_id)", "New people (no staff_id)")),
-    h("p", { class: "d" }, T("Εισαγωγή → επιλογή αρχείου → «Δημιουργία νέων ατόμων».", "Import → choose the file → “Create new people”.")), four("new"),
+    h("p", { class: "d" }, T("Εισαγωγή → επιλογή αρχείου → «Προσθήκη νέων».", "Import → choose the file → “Add as new”.")), four("new"),
     h("h4", {}, T("Διόρθωση υπαρχόντων (με staff_id)", "Correct existing people (with staff_id)")),
     h("p", { class: "d" }, T("Βάζεις το staff_id και μόνο τις στήλες που αλλάζουν· κενό κελί = καμία αλλαγή. Τα staff_id τα βρίσκεις από την Εξαγωγή ή τις λίστες Παίκτες/Staff.", "Enter the staff_id and only the columns you change; an empty cell = no change. You find the staff_ids with Export or in the Players/Staff lists.")), four("update"),
     t.tplRes && (t.tplRes.error ? errBox(t.tplRes.error) : h("div", { class: "msg ok" }, T(`✔ Δημιουργήθηκε (${t.tplRes.columns} στήλες): ${t.tplRes.file} `, `✔ Created (${t.tplRes.columns} columns): ${t.tplRes.file} `), h("button", { class: "btn small", onclick: () => cm.show(t.tplRes.file) }, T("Εμφάνιση αρχείου", "Show file"))))));

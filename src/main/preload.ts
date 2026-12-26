@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld("cm", {
   onProgress: (fn: (p: { stage: string; done: number; total: number }) => void) => { ipcRenderer.removeAllListeners("core:progress"); ipcRenderer.on("core:progress", (_e, p) => fn(p)); },
   onDrop: (fn: (p: string) => void) => { dropCb = fn; },
   version: () => ipcRenderer.invoke("app:version"),
-  menuState: (st: { lang: string; theme: string }) => ipcRenderer.send("menu:state", st),
+  menuState: (st: { lang: string; theme: string; steps: boolean }) => ipcRenderer.send("menu:state", st),
   onMenu: (fn: (action: string) => void) => { ipcRenderer.removeAllListeners("menu"); ipcRenderer.on("menu", (_e, a) => fn(a)); },
   onAsk: (fn: (q: any) => void) => { ipcRenderer.removeAllListeners("ask"); ipcRenderer.on("ask", (_e, q) => fn(q)); },
   answer: (id: number, r: number) => ipcRenderer.send("ask:answer:" + id, r),

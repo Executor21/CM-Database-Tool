@@ -5,6 +5,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { Worker } from "worker_threads";
+import { CLUB_FIELD, EXTRA_HOW, FIELD, GUIDE, TASKS } from "../src/renderer/guide";
 import { FILE_PLACES, LINK_TEXTS, NP_PLACES, PREFS_PLACES, staffPlaces } from "../src/cm0102-core/db/linkcheck";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -61,4 +62,18 @@ test("7.1: delete through the app's worker: the plan writes nothing, the delete 
   for (const c of [...codes("DeleteBlock"), ...codes("DeleteEffect")]) if (c !== "used" && c !== "nation_empty") assert.ok(words.includes(`case "${c}":`), c);   // (these two are the default lines)
   assert.match(fs.readFileSync(path.join(ROOT, "src/main/main.ts"), "utf8"), /WRITERS = new Set\(\[.*"deleteRows"/);
   for (const t of ["CHECK_T", "INFO_T"]) assert.ok(has(table(t), "brazil_cup"), t);
+});
+
+test("7.2: every page of the menu has its tips, every card and field its words in both languages, every check its Greek", async () => {
+  const nav = ui.slice(ui.indexOf("const NAV = "), ui.indexOf("function go(tab:")), pages = [...nav.matchAll(/\["(\w+)", T\(/g)].map(m => m[1]);
+  assert.ok(pages.length >= 16, String(pages.length));
+  for (const p of pages) if (!["db", "help", "about"].includes(p)) { assert.ok(GUIDE[p], `tips of ${p}`); assert.ok(GUIDE[p].steps.length >= 3 && GUIDE[p].steps.length <= 4, p); }
+  const cards = TASKS.flatMap(([, x]) => x); for (const [id] of cards) assert.ok(id === "ready" || pages.includes(id), id);
+  const greek = /[α-ωά-ώ]/i, all = [...Object.values(GUIDE).flatMap(g => [g.what, ...g.steps]), ...TASKS.map(([g]) => g), ...cards.flatMap(([, a, b]) => [a, b]), ...EXTRA_HOW.flatMap(([a, b]) => [a, ...b]), ...Object.values(FIELD), ...Object.values(CLUB_FIELD)];
+  for (const [el, en] of all) { assert.match(el, greek); assert.doesNotMatch(en, greek); assert.ok(en.length > 2); }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dbt72-"));
+  try {
+    fs.cpSync(path.join(ROOT, "testdata/v1"), dir, { recursive: true });
+    for (const c of await call("edValidate", dir, "auto")) for (const [t, need] of [["CHECK_T", true], ["INFO_T", true], ["FIX_T", !!c.fix], ["SIDE_T", !!c.sideEffects]] as [string, boolean][]) if (need) assert.ok(has(table(t), c.id), `${t} of ${c.id}`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

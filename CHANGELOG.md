@@ -2,6 +2,18 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 7.2
+Easier to use. No function was removed.
+- **Home.** The tool opens on "What Do You Want To Do?": one card for each job, such as "Change A Player", "Many Changes With Excel" or "Will The Game Start?", with a search box. A card opens the right page, also when no database is chosen yet.
+- **Tips on every page.** One line says what the page is for, and three or four numbered steps say how to use it. "Hide Tips" puts them away and Help > "Show Tips On Every Page" brings them back.
+- **Every field explains itself.** Point at a field of a player, staff member or club, and a line above the fields says what it does in the game and which values it takes.
+- **Fewer things at once.** The side menu has the everyday pages first. Adapt To CM0102, Compare Databases, Blank Database and XLSX Templates are under "More Tools". Rare filters are under "More Filters", and long lists of options and explanations are folded.
+- **Undo Last Change** is always in the side menu.
+- **Check Database:** one large button, "Tick Those That Stop The Game", and Apply Fixes at the top of the result. Checks that found nothing are folded.
+- **Guide (F1)** has a search box, opens at the page you are on and shows the steps first. Old texts in it were corrected.
+- **Fixed:** clicking a page while the database was still opening could leave it blank with an error.
+- **Fixed:** six findings of Check Database had no Greek text, and the note about dates of birth was out of date.
+
 ## 7.1
 - **Delete clubs, stadiums and cities.** The "Delete…" button beside the name in Clubs, Stadiums and Cities. A box shows first what uses the record and what changes with it, and nothing is written until you press Delete.
   - Every link after the deleted row moves in all files: people, histories, careers, rivals, national teams, stadiums, officials. A test compares every link of the database before and after, on the original database, October 2026 and CM 70-71.
