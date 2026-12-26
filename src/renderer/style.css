@@ -240,7 +240,7 @@ html[data-theme="light"] .askwrap { background: rgba(240,244,250,.7); }
 .rgroup { border-bottom: 1px solid var(--line); padding: 6px 0; } .rhead { font-weight: 600; margin-bottom: 4px; }
 .rpeople { display: flex; flex-wrap: wrap; gap: 4px; } .rpeople .pchip { font-weight: 500; color: var(--text); }
 .checkcard { padding: 8px 12px; } .checkcard.ok { opacity: .65; } .checkcard .chk { width: 16px; text-align: center; color: var(--muted); }
-.checkcard details { margin-top: 4px; } .chip.ok { background: rgba(39,185,160,.18); color: #5fd3b5; }
+.checkcard details { margin-top: 4px; } .checkcard .linktbl { max-height: 340px; margin-top: 6px; } .chip.ok { background: rgba(39,185,160,.18); color: #5fd3b5; }
 table.chist { table-layout: fixed; } table.chist td:nth-child(1), table.chist th:nth-child(1) { width: 62px; }
 table.chist td:nth-child(2), table.chist td:nth-child(3), table.chist td:nth-child(4) { width: auto; }
 table.chist td:nth-child(5), table.chist th:nth-child(5) { width: 34px; }

@@ -2,6 +2,20 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 7.0
+- **Check Database looks at every link.** Clubs, people, nations, stadiums, cities, competitions, awards and officials point to each other by number. The check now goes through all of these links in every file and lists the ones that are wrong, each with its record, its place in the file, the evidence and what the game does with it:
+  - links past the end of a table, in three groups: the game follows them, ignores them (such as the 450 favourite and disliked staff of clubs in CM 70-71), or shows an error box,
+  - award winners that do not exist, award lines whose third place was written over by the next line (community updates from April 2017 on), and awards whose name is not the name of the linked person,
+  - a club where a national team belongs, or the other way round,
+  - people in the list of a club that is not theirs.
+- **Links that a deletion moved.** CM Database Builder up to 2.9 left three kinds of links behind when it deleted a city, stadium or club: the city of referees, the second stadium of clubs and the third place of club competitions. The check recognises this from all such links together. It cannot say which single link is wrong, and it does not see a deletion near the end of a table or in a database with few such links: go back to the backup from before the deletion, or compare with the original database.
+- **Fix** for the groups that have a safe one, with its side effects written next to it. Nothing changes until you tick it, and a backup is made first. The others are for you to decide.
+- **Every finding is shown,** not only the first examples, in a list with its own scroll bar.
+- **Save Report** writes the whole result as XLSX or CSV: severity, finding, file, record, field, byte in the file, confidence, correction, side effects and explanation.
+- **Adapt To CM0102:** the list of Czechoslovak clubs in euro.cfg stays with CM 70-71 (it was taken out by mistake, because "Czechoslovakia" ends in "slovakia").
+- MIT licence file added. The tests of the database code are now only in the shared CM0102-Tools-Core.
+- Built on cm0102-core 2.4.
+
 ## 6.9
 - **Five more nations of the time, Adapt To CM0102:** on the clean exe you can now play with **Yugoslavia** (in the place of Croatia), **Czechoslovakia** (South Korea), **Hungary** (Japan), **East Germany** (Finland) and **Bulgaria** (Northern Ireland). Works with CM 70-71, 77-78 and 84-85, and with CM 65-66 for Yugoslavia and Czechoslovakia. Tick the ones you want in "Nations Of The Time" and choose the exe in step 3.
 - Each nation plays with its own clubs, competitions, cup winners and awards, and its clubs enter the European cups. The number of clubs, the dates and the rules are those of the nation whose place it takes: Yugoslavia 16 clubs, Czechoslovakia 10, Hungary 16, East Germany 12, Bulgaria 10. The clubs that do not fit play in the lower divisions.

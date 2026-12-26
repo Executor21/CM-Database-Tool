@@ -358,7 +358,7 @@ function resetForDb() {
   Object.assign(kitState, { cid: -1, data: null, draft: {}, stadium: "" });
   Object.assign(worldState, { nations: [], comps: { club: [], nation: [] }, cur: null, draft: {}, hist: null, teams: [], errors: [] });
   Object.assign(moreState, { weather: [], list: [], cur: null, draft: {}, hist: null, errors: [] });
-  checkState.res = null; checkState.pick.clear(); bkState.list = []; bkState.log = [];
+  checkState.res = null; checkState.pick.clear(); checkState.open.clear(); bkState.list = []; bkState.log = [];
   Object.assign(state.tools, { repair: null, backups: null, restore: null, delRes: null, simRes: null, cmpRes: null, keepRes: false, pruneRes: null, tbl: null, tblSel: new Set<string>(), tblMsg: null });
   state.skipRows = null; state.dupTicks = {};
 }
@@ -1137,7 +1137,7 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "5.7")))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "7.0")))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
     h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database.")),
@@ -1393,8 +1393,18 @@ function worldPanel(): HTMLElement {
 }
 
 // ================================================================ check database
-const checkState = { res: null as any[] | null, pick: new Set<string>(), running: false, target: "auto" as "auto" | "original" | "bosman" };
+const checkState = { res: null as any[] | null, pick: new Set<string>(), open: new Set<string>(), running: false, target: "auto" as "auto" | "original" | "bosman" };
 const CHECK_T: Record<string, [string, string]> = {
+  links_box: ["Άτομα με σύνδεση σε στοιχεία που δεν υπάρχουν", "People linked to data that does not exist"],
+  links_kept: ["Συνδέσεις έξω από τον πίνακα, που το παιχνίδι ακολουθεί", "Links past the end of a table that the game follows"],
+  links_none: ["Συνδέσεις έξω από τον πίνακα, που το παιχνίδι αγνοεί", "Links past the end of a table that the game ignores"],
+  links_awards: ["Βραβεία με νικητή έξω από τα ονόματα ή τα άτομα", "Award winners past the end of the names or people"],
+  links_awards_third: ["Γραμμές βραβείων με γραμμένη από πάνω την τρίτη θέση", "Award lines with their third place written over"],
+  links_award_names: ["Βραβεία με άλλο όνομα από το άτομο που δείχνουν", "Awards whose name is not the name of the linked person"],
+  links_kind: ["Σύλλογος στη θέση εθνικής ομάδας, ή το αντίθετο", "Club where a national team belongs, or the other way round"],
+  links_two_clubs: ["Άτομα στη λίστα συλλόγου που δεν είναι ο δικός τους", "People in the list of a club that is not theirs"],
+  links_shifted: ["Συνδέσεις που μια διαγραφή μετακίνησε σε λάθος εγγραφή", "Links that a deletion moved to the wrong record"],
+  links_np: ["Προτιμώμενοι παίκτες του staff που δεν υπάρχουν", "Preferred players of staff that do not exist"],
   hist_orphan: ["Γραμμές ιστορικού καριέρας χωρίς άτομο", "Career history lines that belong to nobody"],
   hist_year: ["Ιστορικό με χρονιά πριν το 1950 ή από το 2002", "Career history with a year before 1950 or from 2002"],
   hist_noclub: ["Ιστορικό χωρίς σύλλογο", "Career history without a club"],
@@ -1441,6 +1451,16 @@ const CHECK_T: Record<string, [string, string]> = {
   orphans: ["Στοιχεία παίκτη / staff χωρίς άτομο", "Player / staff data that belongs to nobody"],
 };
 const INFO_T: Record<string, string> = {
+  links_box: "Ο αριθμός των στοιχείων παίκτη, των στοιχείων staff ή των προτιμήσεων ενός ατόμου είναι έξω από εκείνον τον πίνακα. Το παιχνίδι βγάζει ένα κουτί σφάλματος για το καθένα και συνεχίζει χωρίς τα στοιχεία. Οι άλλοι έλεγχοι χρειάζονται αυτές τις συνδέσεις, γι' αυτό τρέχουν αφού διορθωθεί αυτό. Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
+  links_kept: "Ο αριθμός μιας άλλης εγγραφής είναι μεγαλύτερος από όσες έχει ο πίνακάς της, και το παιχνίδι δεν το ελέγχει: η σύνδεση δείχνει σε μνήμη μετά τον πίνακα. Το τι θα φανεί ή θα χρησιμοποιηθεί είναι τυχαίο, και το παιχνίδι μπορεί να κλείσει. Όσες συνδέσεις χρειάζεται η εγγραφή (έθνος, σύλλογος, όνομα ενός ατόμου) μένουν: διάλεξε τη σωστή στην επεξεργασία. Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
+  links_none: "Ο αριθμός μιας άλλης εγγραφής είναι μεγαλύτερος από όσες έχει ο πίνακάς της. Το παιχνίδι το ελέγχει και το παίρνει ως «κανένα», π.χ. τα αγαπημένα και ανεπιθύμητα πρόσωπα συλλόγων στην CM 70-71 (ένας αριθμός λίγο μετά το τελευταίο άτομο πέφτει σε ένα από τα κενά άτομα που προσθέτει το παιχνίδι). Το ποιον εννοούσε ο δημιουργός έχει χαθεί: άλλο εργαλείο άλλαξε τους αριθμούς των ατόμων χωρίς αυτές τις συνδέσεις. Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
+  links_awards: "Το ιστορικό ενός βραβείου δείχνει σε όνομα, επώνυμο, άτομο ή βραβείο που δεν υπάρχει. Το παιχνίδι μόνο φορτώνει και σώζει αυτό το ιστορικό και καμία οθόνη δεν το δείχνει, άρα στο παιχνίδι δεν συμβαίνει τίποτα. Η σελίδα Βραβεία και η εξαγωγή δείχνουν τη γραμμή χωρίς το όνομα.",
+  links_awards_third: "Ένα εργαλείο της κοινότητας έγραψε τις γραμμές του ιστορικού βραβείων πολύ κοντά, οπότε η τρίτη θέση μιας γραμμής έχει την αρχή της επόμενης (αριθμό, βραβείο, χρονιά). Τα εργαλεία δείχνουν εκεί ένα τυχαίο άτομο. Καμία οθόνη του παιχνιδιού δεν δείχνει αυτό το ιστορικό. Υπάρχει στα updates από τον Απρίλιο 2017 και μετά.",
+  links_award_names: "Κάθε θέση του ιστορικού βραβείων έχει ένα όνομα και τον αριθμό ενός ατόμου. Στην αρχική βάση συμφωνούν πάντα. Εδώ δεν συμφωνούν: κάποιο εργαλείο ξαναρίθμησε τα άτομα ή τα ονόματα και άφησε πίσω το ιστορικό. Η βάση δεν μπορεί να πει ποιο από τα δύο είναι σωστό. Καμία οθόνη του παιχνιδιού δεν το δείχνει. Αν σε νοιάζει, διάλεξε ξανά τον νικητή στη σελίδα Βραβεία.",
+  links_kind: "Ο σύλλογος ενός ατόμου είναι εθνική ομάδα, η εθνική του είναι σύλλογος, ή το ιστορικό μιας διοργάνωσης έχει σύλλογο ανάμεσα σε εθνικές (συχνά διοργανωτής 0, ο πρώτος σύλλογος του πίνακα, από εργαλείο που εννοούσε «κανένας»). Διάλεξε το σωστό στην επεξεργασία.",
+  links_two_clubs: "Το άτομο ανήκει σε έναν σύλλογο και υπάρχει και στη λίστα άλλου, άρα τον υπολογίζουν δύο σύλλογοι. Τι κάνει το παιχνίδι με αυτόν δεν δοκιμάστηκε. Η διόρθωση κρατά τον σύλλογο του ατόμου.",
+  links_shifted: "Το CM Database Builder μέχρι το 2.9 δεν μετακινούσε τρία είδη συνδέσεων όταν έσβηνε πόλη, γήπεδο ή σύλλογο: την πόλη των διαιτητών, το δεύτερο γήπεδο των συλλόγων και την τρίτη θέση στο ιστορικό των διοργανώσεων συλλόγων. Κάθε τέτοια σύνδεση σε μεταγενέστερη εγγραφή δείχνει έτσι την επόμενη από τη σωστή. Μία μόνη της μοιάζει σωστή, γι' αυτό ο έλεγχος τις συγκρίνει όλες μαζί με τα έθνη τους: μιλά όταν οι περισσότερες ταιριάζουν ξανά αν γυρίσουν πίσω. Δεν βλέπει διαγραφή κοντά στο τέλος του πίνακα ή σε βάση με λίγες τέτοιες συνδέσεις, και δεν μπορεί να πει ποιες ακριβώς είναι λάθος. Γύρνα στο αντίγραφο πριν από τη διαγραφή (Αντίγραφα & ιστορικό) ή σύγκρινε με την αρχική βάση (Σύγκριση βάσεων). Το Builder 3.0 τις μετακινεί σωστά.",
+  links_np: "Υπάρχουν και στην αρχική βάση (329 στην 3.9.68). Το παιχνίδι τους παίρνει ως «κανέναν». Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
   hist_orphan: "Γραμμές που το άτομό τους δεν υπάρχει. Το παιχνίδι δεν τις δείχνει ποτέ.",
   hist_year: "Ο επίσημος editor τις αφαιρεί στον έλεγχο.",
   hist_noclub: "Σεζόν χωρίς σύλλογο, ή με σύλλογο που δεν υπάρχει στη βάση.",
@@ -1486,7 +1506,47 @@ const INFO_T: Record<string, string> = {
   derived: "Οι λίστες των συλλόγων (ποιος έχει ποια θέση), πόσοι χρησιμοποιούν κάθε όνομα, και σύλλογοι / άτομα ανά έθνος, ξαναμετρημένα από τα άτομα. Η βάση της SI έχει ήδη μερικά από αυτά.",
   orphans: "Μάλλον απομεινάρια άλλου εργαλείου. Ο editor τα αφήνει όπως είναι.",
 };
-const FIX_T: Record<string, [string, string]> = { hist_key: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], hist_more: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], eng_rep: ["Φήμη 1000", "Raise their reputation to 1000"], coach_slots: ["Νέο μέτρημα των λιστών", "Recount the club lists"], euro_cfg_names: ["Αφαίρεση των επικεφαλίδων", "Remove those headers"], division_size: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], division_size_exe: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], zone_nations: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], zone_nations_exe: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], squad_twice: ["Μία θέση για τον καθένα", "Keep one place each"], u21_short: ["Προσθήκη νεαρών παικτών", "Add young players"], reserve_short: ["Συμπλήρωση μέχρι 15", "Fill up to 15"], div_no_nation: ["Έθνος της κατηγορίας τους", "Give them the nation of their division"], setup_stop: ["Αφαίρεση των γραμμών", "Remove those lines"], hist_orphan: ["Αφαίρεση", "Remove"], hist_year: ["Αφαίρεση", "Remove"], hist_noclub: ["Αφαίρεση", "Remove"], job_records: ["Προσθήκη των στοιχείων που λείπουν", "Add the missing data"], name_runs: ["Τα ονόματα κάθε χώρας μαζί", "Put the names of each nation together"], name_index: ["Διόρθωση μετρήματος", "Correct the counts"], derived: ["Νέο μέτρημα", "Recount"] };
+const FIX_T: Record<string, [string, string]> = { links_box: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_kept: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_none: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_np: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards_third: ["Καθάρισμα της τρίτης θέσης", "Clear the third place"], links_two_clubs: ["Έξω από εκείνη τη λίστα", "Take them out of that list"], hist_key: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], hist_more: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], eng_rep: ["Φήμη 1000", "Raise their reputation to 1000"], coach_slots: ["Νέο μέτρημα των λιστών", "Recount the club lists"], euro_cfg_names: ["Αφαίρεση των επικεφαλίδων", "Remove those headers"], division_size: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], division_size_exe: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], zone_nations: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], zone_nations_exe: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], squad_twice: ["Μία θέση για τον καθένα", "Keep one place each"], u21_short: ["Προσθήκη νεαρών παικτών", "Add young players"], reserve_short: ["Συμπλήρωση μέχρι 15", "Fill up to 15"], div_no_nation: ["Έθνος της κατηγορίας τους", "Give them the nation of their division"], setup_stop: ["Αφαίρεση των γραμμών", "Remove those lines"], hist_orphan: ["Αφαίρεση", "Remove"], hist_year: ["Αφαίρεση", "Remove"], hist_noclub: ["Αφαίρεση", "Remove"], job_records: ["Προσθήκη των στοιχείων που λείπουν", "Add the missing data"], name_runs: ["Τα ονόματα κάθε χώρας μαζί", "Put the names of each nation together"], name_index: ["Διόρθωση μετρήματος", "Correct the counts"], derived: ["Νέο μέτρημα", "Recount"] };
+const SIDE_T: Record<string, string> = {
+  links_box: "Το άτομο δεν έχει πια τέτοια στοιχεία. Μετά ο έλεγχος «Άτομα που η θέση τους θέλει στοιχεία που δεν έχουν» του δίνει νέα.",
+  links_kept: "Η εγγραφή έχει εκεί «κανένα» μέχρι να διαλέξεις άλλο.",
+  links_none: "Καμία στο παιχνίδι: το ίδιο κάνει και αυτό όταν φορτώνει τη βάση.",
+  links_awards: "Η θέση εκείνης της χρονιάς δεν έχει πια όνομα (ή άτομο). Το όνομα είχε ήδη χαθεί.",
+  links_awards_third: "Αυτές οι γραμμές δεν έχουν πια τρίτη θέση. Η αρχική είχε ήδη χαθεί.",
+  links_two_clubs: "Ο άλλος σύλλογος έχει ένα άτομο λιγότερο. Δες πρώτα αν ο σύλλογος του ατόμου είναι ο σωστός.",
+  links_np: "Καμία στο παιχνίδι: το ίδιο κάνει και αυτό όταν φορτώνει τη βάση.",
+};
+/** the names of the links (linkcheck.ts of the core: the part of `field` after the dot) */
+const LINK_T: Record<string, [string, string]> = { stadium: ["γήπεδο", "stadium"], second_stadium: ["δεύτερο γήπεδο", "second stadium"], nearby_stadium: ["κοντινό γήπεδο", "nearby stadium"], rival: ["αντίπαλος", "rival"], nation: ["έθνος", "nation"], second_nation: ["δεύτερο έθνος", "second nation"], division: ["κατηγορία", "division"], last_division: ["περσινή κατηγορία", "last division"], reserve_division: ["κατηγορία εφεδρικών", "reserve division"], colour: ["χρώμα", "colour"], favourite_staff: ["αγαπημένο πρόσωπο", "favourite staff"], disliked_staff: ["ανεπιθύμητο πρόσωπο", "disliked staff"], favourite_club: ["αγαπημένος σύλλογος", "favourite club"], disliked_club: ["ανεπιθύμητος σύλλογος", "disliked club"], club_list: ["λίστα συλλόγου", "club list"], selected: ["επιλεγμένοι", "selected"], continent: ["ήπειρος", "continent"], city: ["πόλη", "city"], first_name: ["όνομα", "first name"], second_name: ["επώνυμο", "second name"], common_name: ["γνωστό όνομα", "common name"], person: ["άτομο", "person"], club: ["σύλλογος", "club"], national_team: ["εθνική ομάδα", "national team"], player_data: ["στοιχεία παίκτη", "player data"], staff_data: ["στοιχεία staff", "staff data"], preferences: ["προτιμήσεις", "preferences"], preferred_player: ["προτιμώμενος παίκτης", "preferred player"], competition: ["διοργάνωση", "competition"], award: ["βραβείο", "award"], winner: ["νικητής", "winner"], runner_up: ["δεύτερος", "runner-up"], second: ["δεύτερη θέση", "second place"], third: ["τρίτη θέση", "third place"], host: ["διοργανωτής", "host"], winner_first_name: ["νικητής, όνομα", "winner, first name"], winner_second_name: ["νικητής, επώνυμο", "winner, second name"], winner_person: ["νικητής, άτομο", "winner, person"], second_first_name: ["δεύτερη θέση, όνομα", "second place, first name"], second_second_name: ["δεύτερη θέση, επώνυμο", "second place, second name"], second_person: ["δεύτερη θέση, άτομο", "second place, person"], third_first_name: ["τρίτη θέση, όνομα", "third place, first name"], third_second_name: ["τρίτη θέση, επώνυμο", "third place, second name"], third_person: ["τρίτη θέση, άτομο", "third place, person"] };
+const SHIFT_T: Record<string, [string, string]> = { "official.city": ["Πόλεις διαιτητών", "Cities of referees"], "club.second_stadium": ["Δεύτερα γήπεδα συλλόγων", "Second stadiums of clubs"], "comp_history.third": ["Τρίτες θέσεις διοργανώσεων συλλόγων", "Third places of club competitions"] };
+const CONF_T: Record<string, [string, string]> = { CONFIRMED: ["επιβεβαιωμένο", "confirmed"], "STRONGLY SUPPORTED": ["ισχυρές ενδείξεις", "strongly supported"], PROBABLE: ["πιθανό", "probable"] };
+const linkName = (f: any) => { const k = String(f.field).split(".")[1], t = LINK_T[k]; return t ? T(t[0], t[1]) : k; };
+const linkValue = (f: any) => f.note ?? T(`αριθμός ${f.value}, ο πίνακας έχει ${f.limit}`, `number ${f.value}, the table has ${f.limit}`);
+const shiftLine = (s: any) => `${T(SHIFT_T[s.field][0], SHIFT_T[s.field][1])}: ` + T(`${num(s.moved)} από ${num(s.links)} συνδέσεις φαίνονται μετακινημένες, από ${s.steps === 1 ? "μία διαγραφή" : `τουλάχιστον ${s.steps} διαγραφές`}. Στο σωστό έθνος τώρα: ${num(s.fitNow)} από ${num(s.compared)}. Αν γυρίσουν πίσω: ${num(s.fitBack)}.`,
+  `${num(s.moved)} of ${num(s.links)} links seem moved, by ${s.steps === 1 ? "one deletion" : `at least ${s.steps} deletions`}. In the right nation now: ${num(s.fitNow)} of ${num(s.compared)}. After going back: ${num(s.fitBack)}.`);
+/** every finding of a check: the wrong links as a table with their exact place, the others as a list */
+function findings(c: any): HTMLElement | string {
+  if (!c.count) return "";
+  const open = checkState.open.has(c.id), head = T(`Όλα τα ευρήματα (${num(c.count)})`, `All findings (${num(c.count)})`);
+  const body = c.shifts?.length ? h("ul", { class: "errs" }, ...c.shifts.map((s: any) => h("li", {}, shiftLine(s))))
+    : c.links?.length ? h("div", { class: "tbl linktbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...[T("Εγγραφή", "Record"), T("Σύνδεση", "Link"), T("Εύρημα", "Finding"), T("Αρχείο", "File"), T("Βεβαιότητα", "Confidence")].map(x => h("th", {}, x)))),
+      longRows("tbody", {}, c.links, (f: any) => h("tr", {}, h("td", {}, f.record), h("td", {}, linkName(f)), h("td", {}, linkValue(f)), h("td", { title: T(`Εγγραφή ${f.row}, byte ${f.offset} του αρχείου`, `Record ${f.row}, byte ${f.offset} of the file`) }, `${f.file} #${f.row}`),
+        h("td", {}, CONF_T[f.confidence] ? T(CONF_T[f.confidence][0], CONF_T[f.confidence][1]) : f.confidence)), "check-" + c.id, c.count)))
+    : longRows("ul", { class: "errs" }, c.items as string[], (x: string) => h("li", {}, x), "check-" + c.id, c.count);
+  return h("details", { open: open ? "" : undefined, ontoggle: (e: any) => { e.target.open ? checkState.open.add(c.id) : checkState.open.delete(c.id); } }, h("summary", { class: "small" }, head), body);
+}
+/** the whole result as a file, in the language of the screen */
+async function saveCheckReport() {
+  const f = await cm.pickSave(T("Αναφορά ελέγχου", "Check report"), inLastDir("check_report.xlsx"), [{ name: "XLSX", extensions: ["xlsx"] }, { name: "CSV", extensions: ["csv"] }]); if (!f) return;
+  state.lastDir = dirOf(f);
+  const el = lang === "el", res = checkState.res!;
+  const texts = { byHand: T("Με το χέρι", "By hand"), severity: { stop: T("Σταματά το παιχνίδι", "Stops the game"), warn: T("Προσοχή", "Attention"), info: T("Τακτοποίηση", "Tidy-up") },
+    columns: { severity: T("Σοβαρότητα", "Severity"), check: T("Έλεγχος", "Check"), finding: T("Εύρημα", "Finding"), file: T("Αρχείο", "File"), record: T("Αριθμός Εγγραφής", "Record Number"), field: T("Πεδίο", "Field"), file_offset: T("Byte Στο Αρχείο", "Byte In File"), value: T("Τιμή", "Value"), table_size: T("Μέγεθος Πίνακα", "Table Size"), confidence: T("Βεβαιότητα", "Confidence"), correction: T("Διόρθωση", "Correction"), side_effects: T("Παρενέργειες", "Side Effects"), explanation: T("Εξήγηση", "Explanation") },
+    checks: Object.fromEntries(res.map(c => [c.id, { title: CHECK_T[c.id] ? T(CHECK_T[c.id][0], CHECK_T[c.id][1]) : undefined, info: el ? INFO_T[c.id] : undefined, fix: FIX_T[c.id] ? T(FIX_T[c.id][0], FIX_T[c.id][1]) : undefined, sideEffects: el ? SIDE_T[c.id] : undefined }])),
+    items: Object.fromEntries(res.filter(c => c.links?.length || c.shifts?.length).map(c => [c.id, c.shifts?.length ? c.shifts.map(shiftLine) : c.links.map((x: any) => `${x.record}, ${linkName(x)}: ${linkValue(x)}`)])) };
+  try { const n = await core("edCheckReport", T("Γράφεται η αναφορά…", "Writing the report…"), res, f, texts); toast(T(`Η αναφορά αποθηκεύτηκε: ${num(n)} ευρήματα.`, `The report was saved: ${num(n)} findings.`), { label: T("Εμφάνιση αρχείου", "Show file"), fn: () => cm.show(f) }); }
+  catch (e: any) { toast(e.message); }
+}
 const LEVEL_T: Record<string, [string, string]> = { stop: ["⛔ σταματά το παιχνίδι", "⛔ stops the game"], warn: ["⚠ προσοχή", "⚠ attention"], info: ["ℹ τακτοποίηση", "ℹ tidy-up"] };
 /** the verdict: can a new game start with this database? */
 function readyBanner(res: any[]): HTMLElement {
@@ -1601,11 +1661,12 @@ function viewCheck(m: HTMLElement) {
     state.info && dupState.tab === "check" ? h("label", { class: "small", title: T("Για ποιο παιχνίδι είναι η βάση. «Αυτόματα»: Bosman Edition αν ο φάκελος βρίσκεται μέσα σε φάκελο παιχνιδιού Bosman.", "Which game the database is for. “Automatic”: Bosman Edition when the folder is inside a Bosman Edition game folder.") },
       T("Παιχνίδι ", "Game "), h("select", { onchange: (e: any) => { checkState.target = e.target.value; if (checkState.res) runCheck(); } },
         ...([["auto", T("Αυτόματα", "Automatic")], ["original", "Original / patched"], ["bosman", "Bosman Edition"]] as [string, string][]).map(([v, l]) => h("option", { value: v, selected: checkState.target === v ? "" : undefined }, l)))) : "",
+    state.info && dupState.tab === "check" && checkState.res?.some(c => c.count) ? h("button", { class: "btn", onclick: saveCheckReport }, T("Αποθήκευση αναφοράς…", "Save report…")) : "",
     state.info && dupState.tab === "check" ? h("button", { class: "btn primary", onclick: runCheck }, checkState.res ? T("Νέος έλεγχος", "Check again") : T("Έλεγχος", "Check")) : ""));
   if (!state.info) { m.append(h("div", { class: "msg warn" }, T("Διάλεξε πρώτα βάση δεδομένων.", "Choose a database first."))); return; }
   m.append(h("div", { class: "ed-tabs" }, ...[["check", T("Έλεγχος και διορθώσεις", "Check and fixes")], ["index", T("Ευρετήρια", "Indexes")], ["quality", T("Αναφορά ποιότητας", "Quality report")], ["repair", T("Επιδιόρθωση", "Repair")]].map(([id, l]) => h("button", { class: dupState.tab === id ? "on" : "", onclick: () => { dupState.tab = id; render(); } }, l))));
   if (dupState.tab !== "check") { toolSections(m, [dupState.tab]); return; }
-  m.append(h("p", { class: "sub" }, T("Ομάδες προβλημάτων με παραδείγματα· διαλέγεις τι θα διορθωθεί. Οι διορθώσεις γράφονται μαζί, με ένα αντίγραφο ασφαλείας.", "Problems in groups with examples; you choose what gets fixed. Fixes are written together, with one backup.")));
+  m.append(h("p", { class: "sub" }, T("Ομάδες προβλημάτων με όλα τα ευρήματα· διαλέγεις τι θα διορθωθεί. Οι διορθώσεις γράφονται μαζί, με ένα αντίγραφο ασφαλείας.", "Problems in groups with every finding; you choose what gets fixed. Fixes are written together, with one backup.")));
   const res = checkState.res;
   if (!res) return;
   m.append(readyBanner(res));
@@ -1614,7 +1675,6 @@ function viewCheck(m: HTMLElement) {
   for (const c of sorted) {
     const bosmanLoans = c.id === "setup_stop" && c.level === "info";
     const t = bosmanLoans ? T("Δανεισμοί που σταματούν το αρχικό παιχνίδι (το Bosman Edition τους προσπερνά)", "Loans that stop the original game (Bosman Edition skips them)") : CHECK_T[c.id] ? T(CHECK_T[c.id][0], CHECK_T[c.id][1]) : c.title, ok = c.count === 0;
-    const ex = c.examples.filter(Boolean);
     m.append(h("div", { class: "card checkcard" + (ok ? " ok" : " lvlcard-" + c.level) },
       h("div", { class: "row" },
         c.fix && !ok ? h("input", { type: "checkbox", checked: checkState.pick.has(c.id), onchange: (e: any) => { e.target.checked ? checkState.pick.add(c.id) : checkState.pick.delete(c.id); render(); } }) : h("span", { class: "chk" }, ok ? "✔" : "ℹ"),
@@ -1622,7 +1682,8 @@ function viewCheck(m: HTMLElement) {
         h("span", { class: "chip " + (ok ? "ok" : c.fix ? "warn" : "") }, ok ? T("εντάξει", "fine") : num(c.count)),
         c.fix && !ok ? h("span", { class: "small" }, "→ " + (FIX_T[c.id] ? T(FIX_T[c.id][0], FIX_T[c.id][1]) : c.fix)) : ""),
       h("div", { class: "small" }, (bosmanLoans && lang === "el" ? "Η βάση βρίσκεται σε φάκελο CM 01/02 Bosman Edition, που προσπερνά μόνο του αυτές τις γραμμές, άρα εδώ είναι πληροφορία. Το αρχικό cm0102.exe και οι patched εκδόσεις του θα σταματούσαν. " : "") + (lang === "el" && INFO_T[c.id] ? INFO_T[c.id] : c.info)),
-      ex.length ? h("details", {}, h("summary", { class: "small" }, T(`Παραδείγματα (${ex.length}${c.count > ex.length ? " από " + num(c.count) : ""})`, `Examples (${ex.length}${c.count > ex.length ? " of " + num(c.count) : ""})`)), h("ul", { class: "errs" }, ...ex.map((x: string) => h("li", {}, x)))) : ""));
+      !ok && c.fix && c.sideEffects ? h("div", { class: "small" }, h("b", {}, T("Παρενέργειες: ", "Side effects: ")), lang === "el" && SIDE_T[c.id] ? SIDE_T[c.id] : c.sideEffects) : "",
+      findings(c)));
   }
   if (checkState.pick.size) m.append(h("div", { class: "row" }, h("span", { class: "grow" }),
     h("button", { class: "btn primary", onclick: async () => {

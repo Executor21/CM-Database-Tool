@@ -16,6 +16,7 @@ export * from "./tools";
 export * from "./editor";
 export * from "./world";
 export * from "./validate";
+export { edCheckReport } from "./checkreport";
 export * from "./tablemerge";
 export { addYouth } from "./fixers";
 export * from "./extras";
@@ -305,3 +306,10 @@ export async function exportAnnotated(dir: string, kind: ImportKind, file: strin
 }
 export * from "./setup";
 export * from "./adapt";
+export * from "./historyimport";
+export * from "./historytemplate";
+export * from "./movedates";
+export * from "./oldnations";
+export * from "./oldclubs";
+export * from "./europlaces";
+export * from "./sizes";

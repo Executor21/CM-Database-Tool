@@ -1,10 +1,10 @@
-# CM Database Tool 6.9
+# CM Database Tool 7.0
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 
 - **Edit**: players, staff (with career history), clubs, nations, competitions, stadiums, cities, awards, officials, colours, loans and future transfers (player_setup.cfg).
 - **Excel**: export and import (XLSX / CSV) with preview, automatic repairs and templates.
-- **Maintenance**: check database (with a "ready to play" verdict from the game's own rules), duplicates and similar names, compare two databases, repair, index check, quality report, backups and change log, blank database.
+- **Maintenance**: check database (with a "ready to play" verdict from the game's own rules, a check of every link between the files, and a report as XLSX / CSV), duplicates and similar names, compare two databases, repair, index check, quality report, backups and change log, blank database.
 - Every write: checks first, a backup of the files it changes, atomic replace, verification from disk, and an entry in the change log; "Undo last change" goes back step by step.
 
 Build: `npm ci`, `npm test`, `npm start`. Windows portable exe (one file, no install): `npm run dist` -> `release/CM Database Tool <version> x64.exe`, `npm run dist32` -> `... ia32.exe` (electron-builder; builds on Linux too; scripts/afterPack.js puts the icon and version into the exe with resedit).
