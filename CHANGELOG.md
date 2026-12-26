@@ -2,6 +2,17 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 7.1
+- **Delete clubs, stadiums and cities.** The "Delete…" button beside the name in Clubs, Stadiums and Cities. A box shows first what uses the record and what changes with it, and nothing is written until you press Delete.
+  - Every link after the deleted row moves in all files: people, histories, careers, rivals, national teams, stadiums, officials. A test compares every link of the database before and after, on the original database, October 2026 and CM 70-71.
+  - **A stadium or city in use** is not deleted by itself: choose the one that takes its place, and the clubs, nations and stadiums get that.
+  - **A club with people** is not deleted by itself: give them another club, or tick "Keep Its People In The Database Without A Club".
+  - **Refused, with the reason:** clubs that the game looks up by name, winners in the competition history, the last club of a nation in euro.cfg, and a club that would leave its division, or a league or cup such as MLS, the Brazilian states or the Emperor's Cup, with fewer clubs than the game needs.
+  - Lines with the deleted club leave euro.cfg and player_setup.cfg (a transfer to a club that does not exist shows an error box in the game).
+  - One backup for all of it, and "Undo Last Change" brings it back.
+- **Brazilian Champions Cup.** With this cup switched off the game closes without a message when Brazil is chosen for a new game. Adapt To CM0102 now warns when Brazil is switched off but not hidden, and Check Database finds an exe beside the database that has this problem.
+- Built on cm0102-core 2.7.
+
 ## 7.0
 - **Check Database looks at every link.** Clubs, people, nations, stadiums, cities, competitions, awards and officials point to each other by number. The check now goes through all of these links in every file and lists the ones that are wrong, each with its record, its place in the file, the evidence and what the game does with it:
   - links past the end of a table, in three groups: the game follows them, ignores them (such as the 450 favourite and disliked staff of clubs in CM 70-71), or shows an error box,

@@ -289,6 +289,8 @@ nav .navgap{height:8px}
 .askdetail { white-space: pre-line; margin: 6px 0 10px 40px; }
 .askmsg { white-space: pre-line; }
 .main-ask .askbox { max-width: 560px; }
+.delbox .askbox { max-width: 620px; overflow: visible; } .delbox .askbox > * { margin-bottom: 10px; } .delbox .fld { display: block; }
+.delist { margin: 6px 0 6px 18px; padding: 0; max-height: 40vh; overflow-y: auto; } .delist li { margin: 4px 0; }
 .main-ask .row:last-child { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .main-ask .row:last-child .grow { display: none; }
 

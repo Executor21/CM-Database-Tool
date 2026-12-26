@@ -1,8 +1,9 @@
-# CM Database Tool 7.0
+# CM Database Tool 7.1
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 
 - **Edit**: players, staff (with career history), clubs, nations, competitions, stadiums, cities, awards, officials, colours, loans and future transfers (player_setup.cfg).
+- **Delete** clubs, stadiums and cities: you first see what uses the record and what changes with it, and every link of the database follows.
 - **Excel**: export and import (XLSX / CSV) with preview, automatic repairs and templates.
 - **Maintenance**: check database (with a "ready to play" verdict from the game's own rules, a check of every link between the files, and a report as XLSX / CSV), duplicates and similar names, compare two databases, repair, index check, quality report, backups and change log, blank database.
 - Every write: checks first, a backup of the files it changes, atomic replace, verification from disk, and an entry in the change log; "Undo last change" goes back step by step.

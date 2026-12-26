@@ -46,3 +46,19 @@ test("7.0: Check Database and its report through the app's worker: found, writte
     for (const [f, b] of before) assert.ok(b.equals(fs.readFileSync(path.join(db, f))), f + " changed");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("7.1: delete through the app's worker: the plan writes nothing, the delete is undone from its backup, every reason and effect has its words", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dbt71-"));
+  try {
+    const db = path.join(dir, "db"); fs.cpSync(path.join(ROOT, "testdata/v1"), db, { recursive: true }); const read = () => fs.readdirSync(db).filter(f => /\.(dat|cfg)$/i.test(f)).map(f => fs.readFileSync(path.join(db, f)).toString("base64")).join();
+    const start = read(), n = fs.statSync(path.join(db, "club.dat")).size / 581; let id = -1;
+    for (let i = 0; i < n && id < 0; i++) if (!(await call("planDelete", db, "clubs", [i], { people: "free" })).blocks.length) id = i;
+    assert.ok(id >= 0); assert.equal(read(), start); const r = await call("deleteRows", db, "clubs", [id], { people: "free" }); assert.equal(fs.statSync(path.join(db, "club.dat")).size / 581, n - 1); assert.notEqual(read(), start);
+    await call("restoreBackup", db, path.basename(r.backup)); assert.equal(read(), start);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const src = fs.readFileSync(path.join(ROOT, "src/cm0102-core/db/deletes.ts"), "utf8"), codes = (type: string) => /code: ([^;]+);/.exec(src.slice(src.indexOf(`interface ${type}`)))![1].match(/\w+/g)!;
+  const words = ui.slice(ui.indexOf("function blockText"), ui.indexOf("async function deleteRow"));
+  for (const c of [...codes("DeleteBlock"), ...codes("DeleteEffect")]) if (c !== "used" && c !== "nation_empty") assert.ok(words.includes(`case "${c}":`), c);   // (these two are the default lines)
+  assert.match(fs.readFileSync(path.join(ROOT, "src/main/main.ts"), "utf8"), /WRITERS = new Set\(\[.*"deleteRows"/);
+  for (const t of ["CHECK_T", "INFO_T"]) assert.ok(has(table(t), "brazil_cup"), t);
+});

@@ -1137,7 +1137,7 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "7.0")))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "7.1")))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
     h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database.")),
@@ -1257,7 +1257,7 @@ function clubPanel(): HTMLElement {
   });
   paintSave();
   const tabs: [string, string][] = [["main", T("Στοιχεία", "Details")], ["roster", T("Ρόστερ", "People")], ["kit", T("Χρώματα, γήπεδο, σχέσεις", "Kit, stadium, relations")], ["titles", T("Τίτλοι", "Titles") + ` (${c.titles.length})`]];
-  box.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "ed-name" }, c.row.long_name), h("div", { class: "small" }, `club_id ${c.club_id} · ${c.row.nation} · ${c.row.division || "—"}`)), saveBtn),
+  box.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "ed-name" }, c.row.long_name), h("div", { class: "small" }, `club_id ${c.club_id} · ${c.row.nation} · ${c.row.division || "—"}`)), h("button", { class: "btn danger", id: "delrow", onclick: () => deleteRow("clubs", c.club_id, c.row.long_name) }, T("Διαγραφή…", "Delete…")), saveBtn),
     h("div", { class: "ed-tabs" }, ...tabs.map(([id, l]) => h("button", { class: clubState.ctab === id ? "on" : "", onclick: () => { clubState.ctab = id; render(); } }, l))));
   if (clubState.ctab === "main") {
     box.append(h("div", { class: "fgrid" }, lockName(fld("long_name"), "club", c.row.long_name), fld("short_name"), fld("nation", state.lookups!.nations), fld("division", clubState.divisions), fld("last_division", clubState.divisions), fld("reserve_division", clubState.divisions),
@@ -1279,6 +1279,77 @@ function clubPanel(): HTMLElement {
   }
   if (clubState.errors.length) box.append(h("div", { class: "msg bad" }, h("ul", { class: "errs" }, ...clubState.errors.map(e => h("li", {}, e)))));
   return box;
+}
+
+// ================================================================ deleting a club, stadium or city
+type RowKind = "clubs" | "stadia" | "cities";
+const andMore = (who: string[], n: number) => who.join(", ") + (n > who.length ? T(` και ακόμα ${num(n - who.length)}`, ` and ${num(n - who.length)} more`) : "");
+/** why it cannot go, in the words of this app */
+function blockText(kind: RowKind, b: any): string {
+  const who = andMore(b.who, b.n);
+  switch (b.code) {
+    case "key": case "code": return T("Το παιχνίδι ψάχνει αυτόν τον σύλλογο με το όνομά του. Χωρίς αυτόν δεν ξεκινά ή σταματά με σφάλμα.", "The game looks this club up by its name. Without it the game does not start, or stops with an error.");
+    case "people": return T(`${num(b.n)} άτομα ανήκουν στον σύλλογο: ${who}. Δώσ' τους άλλον σύλλογο, σβήσ' τους ή άφησέ τους χωρίς σύλλογο με την επιλογή πιο κάτω.`, `${num(b.n)} people belong to the club: ${who}. Give them another club, delete them, or let them stay without a club with the option below.`);
+    case "winner": return T(`Είναι νικητής στο ιστορικό διοργανώσεων: ${who}. Άλλαξε πρώτα αυτές τις γραμμές στο «Έθνη & Διοργανώσεις» → διοργάνωση → Ιστορικό.`, `It is a winner in the competition history: ${who}. Change these lines first in “Nations & Competitions” → competition → History.`);
+    case "euro": return T(`Είναι ο τελευταίος σύλλογος της χώρας ${b.who[0]}, που έχει γραμμή «*» στο euro.cfg. Χωρίς σύλλογο το παιχνίδι κολλάει στην αρχή.`, `It is the last club of ${b.who[0]}, which has a “*” line in euro.cfg. Without a club the game hangs at its start.`);
+    case "division": return T(`Η διοργάνωση ${b.who[0]} θέλει τουλάχιστον ${b.n} συλλόγους, αλλιώς δεν ξεκινά νέο παιχνίδι. Βάλε πρώτα άλλον σύλλογο στη θέση του.`, `${b.who[0]} needs at least ${b.n} clubs, or a new game does not start. Put another club in its place first.`);
+    case "league": return T(`Τον χρειάζεται ένα πρωτάθλημα ή κύπελλο του παιχνιδιού: ${b.who[0]}`, `A league or cup of the game needs it: ${b.who[0]}`);
+    default: return kind === "stadia" ? T(`Το χρησιμοποιούν: ${who}. Διάλεξε ποιο γήπεδο θα πάρουν.`, `It is used by: ${who}. Choose the stadium they get instead.`) : T(`Τη χρησιμοποιούν: ${who}. Διάλεξε ποια πόλη θα πάρουν.`, `It is used by: ${who}. Choose the city they get instead.`);
+  }
+}
+function effectText(kind: RowKind, e: any, to: string): string {
+  const n = num(e.n), one = e.n === 1;
+  switch (e.code) {
+    case "freed": return T(one ? "1 άτομο μένει χωρίς σύλλογο." : `${n} άτομα μένουν χωρίς σύλλογο.`, one ? "1 person stays without a club." : `${n} people stay without a club.`);
+    case "moved": return kind === "stadia" ? T(`Σύλλογοι ή έθνη που παίρνουν το «${to}»: ${n}`, `Clubs or nations that get “${to}”: ${n}`) : T(`Γήπεδα ή έθνη που παίρνουν την πόλη «${to}»: ${n}`, `Stadiums or nations that get “${to}”: ${n}`);
+    case "rival": return T(`Σύλλογοι που χάνουν έναν αντίπαλο: ${n}`, `Clubs that lose a rival: ${n}`);
+    case "favourite": return T(`Αγαπημένοι ή αντιπαθείς σύλλογοι ατόμων που αδειάζουν: ${n}`, `Favourite or disliked clubs of people that become empty: ${n}`);
+    case "career": return T(`Γραμμές καριέρας που μένουν χωρίς σύλλογο: ${n}`, `Career lines that stay without a club: ${n}`);
+    case "places": return T(`2ες θέσεις, 3ες θέσεις ή διοργανωτές στο ιστορικό που αδειάζουν: ${n}`, `Second, third or host places in the history that become empty: ${n}`);
+    case "second_stadium": return T(`Σύλλογοι που μένουν χωρίς δεύτερο γήπεδο: ${n}`, `Clubs that stay without a second stadium: ${n}`);
+    case "nearby": return T(`Γήπεδα που μένουν χωρίς κοντινό γήπεδο: ${n}`, `Stadiums that stay without a nearby stadium: ${n}`);
+    case "referee": return T(`Διαιτητές που μένουν χωρίς πόλη: ${n}`, `Officials that stay without a city: ${n}`);
+    case "euro_line": return T(`Γραμμές που φεύγουν από το euro.cfg: ${n}`, `Lines that leave euro.cfg: ${n}`);
+    case "setup_line": return T(`Γραμμές που φεύγουν από το player_setup.cfg (δανεισμοί, μεταγραφές, τραυματισμοί): ${n}`, `Lines that leave player_setup.cfg (loans, transfers, injuries): ${n}`);
+    default: return T("Η χώρα του μένει χωρίς σύλλογο: μην τη διαλέξεις για να παιχτεί.", "Its nation stays without a club: do not choose it as a playable nation.");
+  }
+}
+/** shows what the delete does, or why it cannot be done, before anything is written */
+async function deleteRow(kind: RowKind, id: number, name: string) {
+  if (!savedFirst()) return;
+  const opts: { to?: number; people?: string } = {}; let toName = "";
+  let plan: any; try { plan = await core("planDelete", T("Έλεγχος συνδέσεων…", "Checking the links…"), state.dir, kind, [id], opts); if (kind !== "clubs") await stadiumLookups(); } catch (e: any) { toast(e.message); return; }
+  const people0 = plan.blocks.find((b: any) => b.code === "people"), used = plan.blocks.some((b: any) => b.code === "used");
+  document.querySelector(".askwrap.delbox")?.remove();
+  const box = h("div", { class: "askwrap delbox" }), body = h("div", {}), yes = h("button", { class: "btn danger" }, T("Διαγραφή", "Delete")) as HTMLButtonElement;
+  const close = () => box.remove(), list = (items: string[], cls = "") => h("ul", { class: "delist " + cls }, ...items.map(x => h("li", {}, x)));
+  const paint = () => {
+    yes.disabled = plan.blocks.length > 0;
+    body.replaceChildren(...(plan.blocks.length ? [h("div", { class: "msg bad" }, h("b", {}, T("Δεν μπορεί να διαγραφεί ακόμα:", "It cannot be deleted yet:")), list(plan.blocks.map((b: any) => blockText(kind, b))))]
+      : [plan.effects.length ? h("div", {}, h("b", {}, T("Τι αλλάζει μαζί:", "What changes with it:")), list(plan.effects.map((e: any) => effectText(kind, e, toName)))) : h("div", {}, T("Τίποτα δεν το χρησιμοποιεί.", "Nothing uses it.")),
+        h("div", { class: "small" }, T("Όλες οι άλλες συνδέσεις της βάσης ενημερώνονται. Κρατιέται αντίγραφο, και η «Αναίρεση τελευταίας αλλαγής» τα φέρνει πίσω.", "Every other link of the database is updated. A backup is kept, and “Undo Last Change” brings it back."))]));
+  };
+  const again = async () => { try { plan = await core("planDelete", null, state.dir, kind, [id], opts); } catch (e: any) { toast(e.message); return; } paint(); };
+  yes.addEventListener("click", async () => {
+    yes.disabled = true;
+    try {
+      const r = await core("deleteRows", T("Διαγραφή και επαλήθευση…", "Deleting and verifying…"), state.dir, kind, [id], opts); close();
+      const tab = state.tab, sub = moreState.sub, q = kind === "clubs" ? clubState.q : moreState.q;
+      logged("delete", `Deleted ${{ clubs: "the club", stadia: "the stadium", cities: "the city" }[kind]} ${name} (${{ clubs: "club_id", stadia: "stadium_id", cities: "city_id" }[kind]} ${id})${toName ? `, replaced by ${toName}` : ""}`, r.backup);
+      resetForDb(); clubState.q = kind === "clubs" ? q : clubState.q; moreState.sub = sub; moreState.q = kind === "clubs" ? "" : q;   // the numbers of the rows are new: no screen keeps the old ones
+      state.info = await core("dbInfo", null, state.dir); state.lookups = await core("edLookups", null, state.dir);
+      if (state.tab === tab) { if (kind === "clubs") await clubSearch(); else await moreLoad(); }
+      toast(T(`Διαγράφηκε: ${name}. Αντίγραφο: ${r.backup}`, `Deleted: ${name}. Backup: ${r.backup}`));
+    } catch (e: any) { close(); toast(e.message); }
+  });
+  const items = kind === "clubs" ? [] : (kind === "stadia" ? stadiumLk!.stadiums : stadiumLk!.cities).filter(x => !x.endsWith(`(#${id})`));
+  box.append(h("div", { class: "askbox card" }, h("div", { class: "ed-name" }, T(`Διαγραφή: ${name}`, `Delete: ${name}`)), body,
+    people0 ? h("label", { class: "opt" }, h("input", { type: "checkbox", id: "delfree", onchange: (e: any) => { if (e.target.checked) opts.people = "free"; else delete opts.people; void again(); } }), h("div", {}, T(`Κράτα τα ${num(people0.n)} άτομα στη βάση χωρίς σύλλογο`, `Keep Its ${num(people0.n)} People In The Database Without A Club`))) : "",
+    used ? h("label", { class: "fld" }, h("span", {}, kind === "stadia" ? T("Γήπεδο που παίρνει τη θέση του", "Stadium That Takes Its Place") : T("Πόλη που παίρνει τη θέση της", "City That Takes Its Place")),
+      combo("", items, T("Διάλεξε από τη λίστα…", "Choose from the list…"), v => { const m = /\(#(\d+)\)\s*$/.exec(v), to = m && items.includes(v) ? Number(m[1]) : undefined; if (to === opts.to) return; if (to === undefined) { delete opts.to; toName = ""; } else { opts.to = to; toName = v.replace(/( — .*)?\s*\(#\d+\)\s*$/, ""); } void again(); })) : "",
+    h("div", { class: "row" }, h("span", { class: "grow" }), h("button", { class: "btn", id: "delno", onclick: close }, T("Άκυρο", "Cancel")), yes)));
+  box.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key === "Escape") close(); });
+  paint(); document.body.append(box); (document.getElementById("delno") as HTMLElement).focus();
 }
 
 // ================================================================ nations & competitions
@@ -1395,6 +1466,7 @@ function worldPanel(): HTMLElement {
 // ================================================================ check database
 const checkState = { res: null as any[] | null, pick: new Set<string>(), open: new Set<string>(), running: false, target: "auto" as "auto" | "original" | "bosman" };
 const CHECK_T: Record<string, [string, string]> = {
+  brazil_cup: ["Exe που κλείνουν όταν διαλέξεις τη Βραζιλία", "Game exes that close when Brazil is chosen"],
   links_box: ["Άτομα με σύνδεση σε στοιχεία που δεν υπάρχουν", "People linked to data that does not exist"],
   links_kept: ["Συνδέσεις έξω από τον πίνακα, που το παιχνίδι ακολουθεί", "Links past the end of a table that the game follows"],
   links_none: ["Συνδέσεις έξω από τον πίνακα, που το παιχνίδι αγνοεί", "Links past the end of a table that the game ignores"],
@@ -1451,6 +1523,7 @@ const CHECK_T: Record<string, [string, string]> = {
   orphans: ["Στοιχεία παίκτη / staff χωρίς άτομο", "Player / staff data that belongs to nobody"],
 };
 const INFO_T: Record<string, string> = {
+  brazil_cup: "Το exe δίπλα στη βάση έχει κλειστό το Brazilian Champions Cup (Big On-Off Switch). Όταν η Βραζιλία είναι στα πρωταθλήματα ενός νέου παιχνιδιού, το παιχνίδι γεμίζει αυτό το κύπελλο χωρίς να δει αν υπάρχει, και κλείνει αμέσως χωρίς μήνυμα (δοκιμασμένο μέσα στο παιχνίδι). Μη διαλέξεις τη Βραζιλία με αυτό το exe. Λύση είναι ένα νέο exe: στο «Προσαρμογή στο CM0102» άφησε τη Βραζιλία ανοιχτή, ή κλείσε την με τσεκαρισμένο το «Κρύψε τα κλειστά πρωταθλήματα», ώστε να μη διαλέγεται.",
   links_box: "Ο αριθμός των στοιχείων παίκτη, των στοιχείων staff ή των προτιμήσεων ενός ατόμου είναι έξω από εκείνον τον πίνακα. Το παιχνίδι βγάζει ένα κουτί σφάλματος για το καθένα και συνεχίζει χωρίς τα στοιχεία. Οι άλλοι έλεγχοι χρειάζονται αυτές τις συνδέσεις, γι' αυτό τρέχουν αφού διορθωθεί αυτό. Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
   links_kept: "Ο αριθμός μιας άλλης εγγραφής είναι μεγαλύτερος από όσες έχει ο πίνακάς της, και το παιχνίδι δεν το ελέγχει: η σύνδεση δείχνει σε μνήμη μετά τον πίνακα. Το τι θα φανεί ή θα χρησιμοποιηθεί είναι τυχαίο, και το παιχνίδι μπορεί να κλείσει. Όσες συνδέσεις χρειάζεται η εγγραφή (έθνος, σύλλογος, όνομα ενός ατόμου) μένουν: διάλεξε τη σωστή στην επεξεργασία. Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
   links_none: "Ο αριθμός μιας άλλης εγγραφής είναι μεγαλύτερος από όσες έχει ο πίνακάς της. Το παιχνίδι το ελέγχει και το παίρνει ως «κανένα», π.χ. τα αγαπημένα και ανεπιθύμητα πρόσωπα συλλόγων στην CM 70-71 (ένας αριθμός λίγο μετά το τελευταίο άτομο πέφτει σε ένα από τα κενά άτομα που προσθέτει το παιχνίδι). Το ποιον εννοούσε ο δημιουργός έχει χαθεί: άλλο εργαλείο άλλαξε τους αριθμούς των ατόμων χωρίς αυτές τις συνδέσεις. Από τον κώδικα του παιχνιδιού (0x5315a0, στο Rust port του cm0102.exe), δεν δοκιμάστηκε στο παιχνίδι.",
@@ -1840,7 +1913,7 @@ function morePanel(): HTMLElement {
     } catch (e: any) { moreState.errors = [e.message]; render(); }
   };
   const title = c.name ?? `${c.first_name} ${c.second_name}`;
-  box.append(h("div", { class: "row" }, h("div", { class: "ed-name grow" }, title), h("button", { class: "btn primary", onclick: () => save() }, T("Αποθήκευση", "Save"))));
+  box.append(h("div", { class: "row" }, h("div", { class: "ed-name grow" }, title), sub === "stadiums" || sub === "cities" ? h("button", { class: "btn danger", id: "delrow", onclick: () => deleteRow(sub === "stadiums" ? "stadia" : "cities", sub === "stadiums" ? c.stadium_id : c.city_id, title) }, T("Διαγραφή…", "Delete…")) : "", h("button", { class: "btn primary", onclick: () => save() }, T("Αποθήκευση", "Save"))));
   if (sub === "stadiums") box.append(h("div", { class: "fgrid" }, fld("name"), fld("city", "text", stadiumLk?.cities ?? []), fld("capacity", "number"), fld("seating", "number"), fld("expansion", "number"),
       fld("nearby", "text", (stadiumLk?.stadiums ?? []).filter(x => !x.endsWith(`(#${c.stadium_id})`)))),
     h("div", { class: "row" }, chk("roof"), chk("heating")),
@@ -2206,10 +2279,12 @@ function viewAdapt(m: HTMLElement) {
       a.exe && h("button", { class: "btn", onclick: () => { a.exe = ""; localStorage.removeItem("cm.adaptExe"); render(); } }, T("Καθαρισμός", "Clear"))),
     a.exe && h("div", { class: "tablewrap" }, h("table", { class: "adtable" }, h("thead", {}, h("tr", {}, ...[T("Χώρα", "Nation"), T("Σύλλογοι σε πρωταθλήματα της χώρας", "Clubs In Leagues Of The Nation"), T("Διακόπτες", "Switches"), T("Λόγος", "Reason"), T("Κλείσε", "Switch Off")].map(x => h("th", {}, x)))),
       h("tbody", {}, ...lg.map(l => placeOf(l.nation) ? h("tr", {}, h("td", {}, T(`${placeOf(l.nation)!.nation} (στη θέση: ${l.nation})`, `${placeOf(l.nation)!.nation} (In The Place Of ${l.nation})`)), h("td", {}, String(placeOf(l.nation)!.clubs)), h("td", {}, String(l.switches)), h("td", {}, T("διαλέχτηκε πιο πάνω", "chosen above")), h("td", {})) : h("tr", {}, h("td", {}, (l as any).old ? T(`${(l as any).old} (στη θέση: ${l.nation})`, `${(l as any).old} (In The Place Of ${l.nation})`) : l.nation), h("td", {}, String(l.clubs)), h("td", {}, String(l.switches)), h("td", {}, l.reason === "none" ? T("κανένας σύλλογος στη βάση", "no club in the database") : l.reason === "few" ? T("λιγότεροι από 8 σύλλογοι", "fewer than 8 clubs") : l.reason === "nosquads" ? T(`μόνο ${(l as any).withPeople} σύλλογοι με ομάδα (χρειάζονται 12)`, `only ${(l as any).withPeople} clubs with a squad (needs 12)`) : T("αρκετοί σύλλογοι", "enough clubs")),
-        h("td", {}, h("input", { type: "checkbox", checked: lgOn(l), onchange: (e: any) => { a.lgOff[l.nation] = e.target.checked; } }))))))),
+        h("td", {}, h("input", { type: "checkbox", checked: lgOn(l), onchange: (e: any) => { a.lgOff[l.nation] = e.target.checked; if (l.nation === "Brazil") render(); } }))))))),
+    a.exe && !a.hide && lg.some(l => l.nation === "Brazil" && lgOn(l)) && h("div", { class: "msg warn", id: "brawarn" }, T("⚠ Βραζιλία: με κλειστό το «Brazilian Champions Cup» το παιχνίδι κλείνει χωρίς μήνυμα μόλις διαλέξεις τη Βραζιλία σε νέο παιχνίδι. Τσέκαρε το «Κρύψε τα κλειστά πρωταθλήματα» από κάτω, για να μη φαίνεται στην επιλογή, ή άφησε τη Βραζιλία ανοιχτή.",
+      "⚠ Brazil: with the Brazilian Champions Cup switched off, the game closes without a message as soon as you choose Brazil for a new game. Tick “Also Hide The Switched-Off Leagues” below, so that it cannot be chosen, or leave Brazil on.")),
     a.exe && gl.length > 0 && h("div", { class: "tablewrap" }, h("table", { class: "adtable" }, h("thead", {}, h("tr", {}, ...[T("Διοργάνωση χωρίς χώρα που λείπει από τη βάση", "Competition Without A Nation That The Database Lacks"), T("Κλείσε", "Switch Off")].map(x => h("th", {}, x)))),
       h("tbody", {}, ...gl.map(g => h("tr", {}, h("td", {}, g.name + " (" + g.label + ")"), h("td", {}, h("input", { type: "checkbox", checked: glOn(g), onchange: (e: any) => { a.glOff[g.label] = e.target.checked; } }))))))),
-    a.exe && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.hide, onchange: (e: any) => { a.hide = e.target.checked; } }), h("div", {}, T("Κρύψε τα κλειστά πρωταθλήματα και από την οθόνη επιλογής πρωταθλημάτων (νέο παιχνίδι)", "Also Hide The Switched-Off Leagues On The League Selection Screen (New Game)"))),
+    a.exe && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.hide, onchange: (e: any) => { a.hide = e.target.checked; render(); } }), h("div", {}, T("Κρύψε τα κλειστά πρωταθλήματα και από την οθόνη επιλογής πρωταθλημάτων (νέο παιχνίδι)", "Also Hide The Switched-Off Leagues On The League Selection Screen (New Game)"))),
     a.exe && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.keepNames, onchange: (e: any) => { a.keepNames = e.target.checked; } }), h("div", {}, T("Κράτα τα ονόματα της βάσης: τα έθνη, τα πρωταθλήματα και τα βραβεία δεν μετονομάζονται (π.χ. German Bundesliga, Soviet Top League)· το exe αλλάζει και ψάχνει τα ονόματα της βάσης. Παίξε το παιχνίδι στα αγγλικά.", "Keep the database's names: nations, competitions and awards are not renamed (e.g. German Bundesliga, Soviet Top League); the exe is changed to look for the names of the database. Play the game in English."))),
     a.exe && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: a.offShort, onchange: (e: any) => { a.offShort = e.target.checked; } }), h("div", {}, T("Κλείσε ένα πρωτάθλημα που δεν γεμίζει (λιγότεροι σύλλογοι από όσους θέλει το exe) αντί να προσθέσεις κενούς συλλόγους. Δεν έχει δοκιμαστεί: κύπελλα και άνοδοι της χώρας μπορεί να μείνουν χωρίς σύλλογο.", "Switch off a league that cannot be filled (fewer clubs than the exe needs) instead of adding empty clubs. Untested: the cups and promotions of that nation may be left without clubs."))),
     a.exe && h("p", { class: "d" }, T("Προεπιλογή: κλειστά όσα δεν έχουν σχεδόν καθόλου συλλόγους στη βάση.", "Default: switched off when the database has hardly any clubs there."))));
@@ -2259,6 +2334,7 @@ function viewHelp(m: HTMLElement) {
   m.append(h("h1", {}, T("Οδηγίες", "Guide")),
     sec(T("Το μενού", "The menu"),
       ul(T("Επεξεργασία: παίκτες, staff, σύλλογοι, έθνη, διοργανώσεις, γήπεδα, πόλεις, βραβεία, διαιτητές και δανεισμοί αλλάζουν κατευθείαν μέσα στο πρόγραμμα. Κάθε αποθήκευση ελέγχεται, κρατά αντίγραφο και επαληθεύεται.", "Edit: players, staff, clubs, nations, competitions, stadiums, cities, awards, officials and loans are changed right in the program. Every save is checked, backed up and verified."),
+        T("Διαγραφή συλλόγου, γηπέδου ή πόλης: κουμπί «Διαγραφή…» δίπλα στο όνομα. Πρώτα βλέπεις τι το χρησιμοποιεί και τι αλλάζει μαζί. Ό,τι χρειάζεται το παιχνίδι δεν σβήνεται, και λέει τον λόγο. Για γήπεδο ή πόλη που χρησιμοποιείται διαλέγεις άλλο στη θέση του.", "Deleting a club, stadium or city: the “Delete…” button beside its name. You first see what uses it and what changes with it. What the game needs is not deleted, and the reason is shown. For a stadium or city in use you choose another to take its place."),
         T("Excel: εξαγωγή, εισαγωγή και πρότυπα για μαζικές αλλαγές σε Excel/CSV.", "Excel: export, import and templates for bulk changes in Excel/CSV."),
         T("Συντήρηση: «Έλεγχος βάσης» (και «Έλεγχος πριν το παιχνίδι» στη «Βάση δεδομένων»), διπλά και παρόμοια άτομα, σύγκριση με άλλη βάση, αντίγραφα και ιστορικό αλλαγών, κενή βάση.", "Maintenance: “Check database” (and “Check before playing” on the “Database” screen), duplicate and similar people, comparison with another database, backups and change log, blank database."),
         T("«Αναίρεση τελευταίας αλλαγής» (στο πλάι): γυρίζει πίσω την τελευταία αλλαγή, όποια οθόνη κι αν την έκανε (και εισαγωγές από Excel). Πατώντας ξανά πας ένα-ένα βήμα πίσω.", "“Undo last change” (at the side): takes back the last change, whichever screen made it (Excel imports too). Press again to go back one step at a time."))),
