@@ -1,4 +1,4 @@
-# CM Database Tool 7.2
+# CM Database Tool 7.3
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 

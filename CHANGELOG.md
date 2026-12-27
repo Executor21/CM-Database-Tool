@@ -2,6 +2,19 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 7.3
+Check Database finds seven more things that can close the game. The causes were explained by the CM0102 Rust project (version 2.2).
+- **English Conference with more than 22 clubs:** the FA Cup has 22 places for them, writes over other clubs and stops at a round.
+- **Republic of Ireland:** the Leinster Senior Cup needs exactly 12 clubs of the first two divisions from Leinster. With 13 the game closes without a message when you choose Ireland. The October 2021 update has 13.
+- **Nation reputation that is a multiple of 256,** such as 6400: the game closes without a message.
+- **More than 60 nations in Europe:** the game has no room for them.
+- **Senior national side with fewer than 15 players** in a nation with more than 500 people: the game makes up no players for it.
+- **Common names of 32 letters or more:** "Edit Nickname" in the game damages the memory with them.
+- **Names with [ or {:** a hint only, the original database has three.
+- Each finding says what to change. Nothing is changed by itself.
+- Built on cm0102-core 2.9.
+- The source can be built again: the package.json of 7.2 had lost its scripts and build settings.
+
 ## 7.2
 Easier to use. No function was removed.
 - **Home.** The tool opens on "What Do You Want To Do?": one card for each job, such as "Change A Player", "Many Changes With Excel" or "Will The Game Start?", with a search box. A card opens the right page, also when no database is chosen yet.
