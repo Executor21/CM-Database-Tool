@@ -2184,11 +2184,20 @@ const IMPORT_KINDS = (): [string, string, string][] => [
   ["clubs", T("Σύλλογοι", "Clubs"), T("Αλλαγές σε υπάρχοντες συλλόγους.", "Edit existing clubs.")],
 ];
 function folderBtn(path: string) { return h("button", { class: "btn small", onclick: async () => { const err = await cm.open(path); if (err) toast(T("Δεν άνοιξε ο φάκελος: ", "Could not open the folder: ") + err); } }, T("Άνοιγμα φακέλου", "Open folder")); }
+/** the notes of the core about numbers that are not those of this database, in the language of the screen */
+function noteText(n: string): string {
+  const k = /^(\d+)/.exec(n)?.[1] ?? "", w: Record<string, string> = { club: "συλλόγου", nation: "έθνους", division: "κατηγορίας" }, what = w[/the (club|nation|division) number/.exec(n)?.[1] ?? ""] ?? "";
+  if (/so the name was used/.test(n)) return T(`${k} γραμμές: ο αριθμός ${what} του αρχείου δεν είναι ο ίδιος στη βάση σου, γι' αυτό χρησιμοποιήθηκε το όνομα.`, n);
+  if (/the number was used/.test(n)) return T(`${k} γραμμές: ο αριθμός ${what} και το όνομα δεν ταιριάζουν· χρησιμοποιήθηκε ο αριθμός.`, n);
+  if (/looked up by name and date of birth/.test(n)) return T(`${k} γραμμές: το staff_id του αρχείου ανήκει σε άλλον στη βάση σου, γι' αυτό το άτομο αναζητήθηκε με όνομα και ημερομηνία γέννησης.`, n);
+  if (/preferred players of managers/.test(n)) return T(`${k} προτιμώμενοι παίκτες προπονητών έμειναν έξω: οι αριθμοί τους δεν είναι της βάσης σου.`, n);
+  return n;
+}
 function renderReport(r: any): HTMLElement {
   const box = h("div", {});
   box.append(h("div", { class: "grid stats" }, stat(r.rowsRead, T("γραμμές στο αρχείο", "rows in the file")), stat(r.rowsToChange, T("γραμμές με αλλαγές", "rows with changes")), stat(r.rowsToCreate, T("νέα άτομα", "new people")), stat(r.fieldsToChange, T("πεδία προς αλλαγή", "fields to change")), stat(r.errors.length, T("λάθη", "errors"), r.errors.length ? "bad" : "ok")));
   if (r.ignoredColumns?.length) box.append(h("div", { class: "msg warn" }, T("Οι παρακάτω στήλες δεν αναγνωρίστηκαν και αγνοήθηκαν: ", "These columns were not recognised and were ignored: ") + r.ignoredColumns.join(", ")));
-  for (const n of r.notes) box.append(h("div", { class: "msg warn" }, n));
+  for (const n of r.notes) box.append(h("div", { class: "msg warn" }, noteText(n)));
   if (r.fixes && r.fixes.length) box.append(h("div", { class: "msg ok" }, T("Αυτόματες διορθώσεις (πόσες γραμμές/τιμές):", "Automatic repairs (rows/values):"), h("ul", { class: "errs" }, ...r.fixes.map((f: any) => h("li", {}, `${f.what}: ${num(f.count)}`)))));
   if (r.dupSkipped) box.append(h("div", { class: "msg ok" }, T(`Αφέθηκαν έξω ${num(r.dupSkipped)} διπλές γραμμές (δες «Διπλές εγγραφές» πιο πάνω).`, `${num(r.dupSkipped)} duplicate rows were left out (see “Duplicate rows” above).`)));
   if (r.rowsSkipped) box.append(h("div", { class: "msg warn" }, T(`Παραλείφθηκαν ${num(r.rowsSkipped)} γραμμές που δεν διορθώνονται (δεν θα εισαχθούν):`, `${num(r.rowsSkipped)} rows that cannot be repaired were left out (they will not be imported):`), h("ul", { class: "errs" }, ...r.skipped.map((e: string) => h("li", {}, e)))));
@@ -2474,7 +2483,7 @@ function viewHelp(m: HTMLElement) {
         T("Όταν η προεπισκόπηση δεν έχει λάθη, πάτα «Εφαρμογή αλλαγών». Φαίνεται μπάρα προόδου. Γίνεται αντίγραφο ασφαλείας, εγγραφή και επαλήθευση από το δίσκο.", "When the preview has no errors, press “Apply changes”. A progress bar is shown. A backup is made, then the files are written and verified from disk."))),
     sec(T("Στήλες και επιτρεπτές τιμές", "Columns and allowed values"),
       ul(T("staff_id: το αναγνωριστικό του ατόμου. Κενό = νέο άτομο (αν επιτρέπεται η δημιουργία).", "staff_id: the person's identifier. Empty = new person (if creation is allowed)."),
-        h("span", {}, c("club"), " / ", c("club_id"), T(": αν υπάρχει το ID, υπερισχύει· αλλιώς γράφεις το όνομα του συλλόγου. Ίδιο για nation1, nation2, division.", ": if the ID is present it wins; otherwise write the club name. Same for nation1, nation2, division.")),
+        h("span", {}, c("club"), " / ", c("club_id"), T(": γράφεις το ένα από τα δύο. Αν υπάρχουν και τα δύο, το ID ισχύει μόνο όταν ταιριάζει με το όνομα στη βάση σου· σε αρχείο από άλλη βάση ισχύει το όνομα. Για να αλλάξεις σύλλογο, άδειασε το ένα και γράψε το άλλο. Ίδιο για nation1, nation2, division.", ": write one of the two. When both are there, the ID counts only when it fits the name in your database; in a file of another database the name counts. To change the club, empty one and write the other. Same for nation1, nation2, division.")),
         T("Ημερομηνίες (dob, contract_start, contract_end): ΗΗ/ΜΜ/ΕΕΕΕ (π.χ. 31/12/1999). Δεκτά και ΗΗ.ΜΜ.ΕΕΕΕ, ΕΕΕΕ-ΜΜ-ΗΗ ή κανονικό κελί ημερομηνίας του Excel.", "Dates (dob, contract_start, contract_end): DD/MM/YYYY (e.g. 31/12/1999). DD.MM.YYYY, YYYY-MM-DD or a normal Excel date cell are accepted too."),
         T("Χαρακτηριστικά παικτών και θέσεις: 0–20. Κρυφά χαρακτηριστικά (adaptability, ambition...): 0–20.", "Player attributes and positions: 0–20. Hidden attributes (adaptability, ambition...): 0–20."),
         T("ca (τρέχουσα ικανότητα): 0–200. pa (δυναμικό): -2 έως 200 (οι αρνητικές τιμές είναι ειδικοί κωδικοί του παιχνιδιού· άφησέ τες όπως εξάγονται).", "ca (current ability): 0–200. pa (potential): -2 to 200 (negative values are special codes of the game; leave them as exported)."),

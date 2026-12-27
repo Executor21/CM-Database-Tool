@@ -2,6 +2,19 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 7.4
+Merge of duplicates, Import and Compare were checked link by link on whole databases. These faults are corrected:
+- **Import from another database:** the numbers in the file (club_id, nation1_id, staff_id) are those of the database it came from. People came into the wrong clubs. Now a number is used only when it fits the name beside it, else the name is used, and the preview says so. A club that is not in your database is listed as an error with suggestions.
+- **Update Existing** with a file of another database would have turned people into somebody else. The program now stops and tells you to match by name and date of birth.
+- **Compare And Merge:** new people get the right club. When the club is not in your database they come without a club, and this is listed. The preferred players of managers are translated too.
+- **Merge of duplicates:** favourite and disliked people, preferred players of managers and awards now follow the person who stays, before they were lost. A loan and a transfer to the same club in one season both stay.
+- **Merge Tables, clubs:** clubs that go up and down between two divisions change places together, and the English Conference does not grow above 22 clubs.
+- **Import of clubs:** stops when a division would end with too few clubs for the game.
+- New people no longer inherit old links that pointed past the last person (CM 70-71 has 450).
+- Several clubs with the same name: the program asks for the club_id and does not take the first one.
+- A job that needs player or staff data is refused when the person does not have it.
+- Built on cm0102-core 3.0.
+
 ## 7.3
 Check Database finds seven more things that can close the game. The causes were explained by the CM0102 Rust project (version 2.2).
 - **English Conference with more than 22 clubs:** the FA Cup has 22 places for them, writes over other clubs and stops at a round.
