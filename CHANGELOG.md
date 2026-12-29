@@ -2,6 +2,27 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 7.5
+- **Export and import of histories.** Competition History (winner, runner-up and third of every season, clubs and national teams), Award History and Career History (seasons, clubs, matches and goals of each person), in Excel or CSV.
+  - **Add And Change** adds what is missing and changes what is different. An empty cell keeps what is there. **Replace** gives every competition, award or person in the file exactly the rows of the file. The others never change.
+  - The preview shows each row before and after. Clubs and people of a file from another database are found by name, and those that are not here are listed.
+  - A last winner without a nation is refused, because the game stops with such a club in its cups.
+  - Import > Histories also takes a list of real winners (Competition, Season, 1st, 2nd, 3rd), as CM Database Builder does.
+- **Export and import of referees,** with every field: nation, city, date of birth, ability, reputation and the seven attributes, Important Matches, Pressure and Timekeeping among them.
+- **Export from another database** without opening it: "Another Database…" at the top of Export. Choose the folder of CM3 98/99, CM 99/00, CM 00/01 or any Data folder.
+- **Import from an older game.** The players, staff and clubs that you exported from CM3 98/99, CM 99/00 or CM 00/01 go into a CM 01/02 database: Import > Players or Staff > **From An Older Game**.
+  - **Only Those Who Are Missing** adds the people who are not in the database and changes nobody else. **Add And Update** also gives the people who are here the attributes, club and contract of the file.
+  - A 0 in the file means "not known" in the game's databases, so it never replaces a value that you have.
+  - People, clubs and nations are found by name, never by number. For a club with another name you choose the right one from the suggestions.
+  - Somebody whose club is not here, or has no free place, comes without a club. People who are probably here already under another date of birth are left out and listed.
+  - "Years Added To The Contracts" moves the contracts to the new season.
+  - Import > Clubs has the same option under Advanced Options. The divisions do not change, because the leagues of the game have fixed sizes.
+- **The original CM3 98/99 database opens** in the program. Before it was refused as damaged.
+- **People with the job Player who have only a coach's data** (107 in the original database): Check Database finds them and corrects them. They become coaches; those younger than 29 get player data, because the game gives staff of that age a new date of birth. "Pure Staff Only" leaves them out of the export.
+- **Every job has its name** in the export, the lists and the XLSX templates: 2 Managing Director, 3 General Manager, 4 Director of Football, 7 Reserve Team Manager and 17 Media Pundit were empty or had another name.
+- You can choose the folder of a game when you open a database: the program finds its Data folder.
+- Built on cm0102-core 3.1.
+
 ## 7.4
 Merge of duplicates, Import and Compare were checked link by link on whole databases. These faults are corrected:
 - **Import from another database:** the numbers in the file (club_id, nation1_id, staff_id) are those of the database it came from. People came into the wrong clubs. Now a number is used only when it fits the name beside it, else the name is used, and the preview says so. A club that is not in your database is listed as an error with suggestions.

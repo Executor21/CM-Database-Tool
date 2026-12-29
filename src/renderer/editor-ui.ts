@@ -293,10 +293,12 @@ const state = {
   // export / import / blank / tools (from CM Database Tool 2.x)
   exportKind: "players", exportFmt: "xlsx",
   importKind: "players", importFile: "", onlyProblems: true, mode: "", advOpen: false,
-  opt: { allowCreate: false, matchByName: false, deriveFromValue: false, autoFix: true, skipInvalid: false, ignoreStaffId: false, fallbackNation: "", defaultDob: "" } as any,
+  opt: { allowCreate: false, matchByName: false, deriveFromValue: false, autoFix: true, skipInvalid: false, ignoreStaffId: false, fallbackNation: "", defaultDob: "", oldMode: "missing", contractYears: 0, addSimilar: false, oldClubs: false } as any,
   report: null as any, previewKey: "", annotated: null as any,
   skipRows: null as number[] | null, aliases: {} as Record<string, string>, dupTicks: {} as Record<number, boolean>,
   exportNation: "", exportClub: "", pureStaff: false, lastDir: "",
+  exportDir: "", exportInfo: null as any, exportLk: null as any,   // export from another database without opening it
+  hist: { file: "", kind: "" as string, mode: "add", skip: false, correct: false, rep: null as any, plan: null as any, err: "", key: "", done: "" },
   tools: TOOLS_STATE,
   adapt: { src: "", game: localStorage.getItem("cm.adaptGame") || "", out: "", plan: null as any, off: {} as Record<string, boolean>, full: false, text: true, move: true, exe: localStorage.getItem("cm.adaptExe") || "", hide: true, keepNames: false, playOld: true, offShort: false, place: {} as Record<string, boolean>, lgOff: {} as Record<string, boolean>, glOff: {} as Record<string, boolean>, res: null as any, err: "" },
   blank: { src: "", dst: "", eraseStaff: true, keepPlayers: false, eraseHistory: false, result: null as any },
@@ -1214,7 +1216,10 @@ function viewAbout(m: HTMLElement) {
     h("p", { class: "d" }, "© 2026 Executor21")));
 }
 
-async function pickDb() { const d = await cm.pickFolder(T("Φάκελος Data", "Data folder"), state.dir || localStorage.getItem("cm.dir") || undefined); if (d) await openDb(d); }
+async function pickDb() {
+  const d = await cm.pickFolder(T("Φάκελος Data", "Data folder"), state.dir || localStorage.getItem("cm.dir") || undefined); if (!d) return;
+  await openDb(await core("dataFolder", null, d).catch(() => d));   // the folder of a game leads to its Data folder
+}
 function onMenu(a: string) {
   if (document.querySelector(".askwrap")) return;   // a question is open: menu waits for its answer
   if (a.startsWith("tab:")) { go(a.slice(4) as typeof state.tab); return; }
@@ -1550,6 +1555,7 @@ const CHECK_T: Record<string, [string, string]> = {
   hist_year: ["Ιστορικό με χρονιά πριν το 1950 ή από το 2002", "Career history with a year before 1950 or from 2002"],
   hist_noclub: ["Ιστορικό χωρίς σύλλογο", "Career history without a club"],
   job_records: ["Άτομα που η θέση τους θέλει στοιχεία που δεν έχουν", "People whose job needs data they do not have"],
+  player_staff: ["Άτομα με θέση Player που έχουν μόνο στοιχεία προπονητή", "People with the job Player who have only staff data"],
   dob_range: ["Ημερομηνίες γέννησης που θα αλλάξει το παιχνίδι", "Dates of birth the game will change"],
   duplicates: ["Πιθανά διπλά (ίδιο όνομα και ημερομηνία)", "Possible duplicates (same name and date)"],
   no_place: ["Άτομα χωρίς θέση στον σύλλογό τους", "People without a place at their club"],
@@ -1615,6 +1621,7 @@ const INFO_T: Record<string, string> = {
   hist_orphan: "Γραμμές που το άτομό τους δεν υπάρχει. Το παιχνίδι δεν τις δείχνει ποτέ.",
   hist_year: "Ο επίσημος editor τις αφαιρεί στον έλεγχο.",
   hist_noclub: "Σεζόν χωρίς σύλλογο, ή με σύλλογο που δεν υπάρχει στη βάση.",
+  player_staff: "Το συμβόλαιό τους λέει Player, αλλά η βάση έχει γι' αυτούς μόνο στοιχεία προπονητή, γι' αυτό έβγαιναν μαζί με το staff στην εξαγωγή. Το παιχνίδι φτιάχνει τότε δικά του στοιχεία παίκτη. Η διόρθωση τους δίνει τη θέση Coach. Όσοι είναι κάτω από 29 παίρνουν στοιχεία παίκτη (χαρακτηριστικά από 10), γιατί το παιχνίδι αλλάζει την ημερομηνία γέννησης σε staff αυτής της ηλικίας. Όποιος δεν βρίσκει ελεύθερη θέση coach στον σύλλογό του μένει όπως είναι: χρησιμοποίησε την «Αλλαγή ρόλου».",
   job_records: "Π.χ. Player χωρίς στοιχεία παίκτη: τότε το παιχνίδι φτιάχνει δικά του (τυχαία ημερομηνία γέννησης, χαρακτηριστικά). Η διόρθωση προσθέτει τα στοιχεία (χαρακτηριστικά από 10).",
   dob_range: "Σε νέο παιχνίδι παίρνουν τυχαία ημερομηνία γέννησης οι παίκτες κάτω από 14 ή πάνω από 50 ετών, και το staff κάτω από 29 ή πάνω από 75 (η ηλικία της πρώτης μέρας, σε παρένθεση). Το ίδιο ισχύει στις επόμενες σεζόν του CM 01/02 Bosman Edition, που κρατά την ηλικία όλων. Με τον κανόνα του players_of_any_age κρατούν την ημερομηνία τους παίκτες 10 ως 60 και staff 16 ως 90. Άλλαξέ τες αν σε ενδιαφέρουν.",
   duplicates: "Δες τους και σβήσε τον επιπλέον αν είναι το ίδιο άτομο.",
@@ -1664,7 +1671,7 @@ const INFO_T: Record<string, string> = {
   derived: "Οι λίστες των συλλόγων (ποιος έχει ποια θέση), πόσοι χρησιμοποιούν κάθε όνομα, και σύλλογοι / άτομα ανά έθνος, ξαναμετρημένα από τα άτομα. Η βάση της SI έχει ήδη μερικά από αυτά.",
   orphans: "Μάλλον απομεινάρια άλλου εργαλείου. Ο editor τα αφήνει όπως είναι.",
 };
-const FIX_T: Record<string, [string, string]> = { links_box: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_kept: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_none: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_np: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards_third: ["Καθάρισμα της τρίτης θέσης", "Clear the third place"], links_two_clubs: ["Έξω από εκείνη τη λίστα", "Take them out of that list"], hist_key: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], hist_more: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], eng_rep: ["Φήμη 1000", "Raise their reputation to 1000"], coach_slots: ["Νέο μέτρημα των λιστών", "Recount the club lists"], euro_cfg_names: ["Αφαίρεση των επικεφαλίδων", "Remove those headers"], division_size: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], division_size_exe: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], zone_nations: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], zone_nations_exe: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], squad_twice: ["Μία θέση για τον καθένα", "Keep one place each"], u21_short: ["Προσθήκη νεαρών παικτών", "Add young players"], reserve_short: ["Συμπλήρωση μέχρι 15", "Fill up to 15"], div_no_nation: ["Έθνος της κατηγορίας τους", "Give them the nation of their division"], setup_stop: ["Αφαίρεση των γραμμών", "Remove those lines"], hist_orphan: ["Αφαίρεση", "Remove"], hist_year: ["Αφαίρεση", "Remove"], hist_noclub: ["Αφαίρεση", "Remove"], job_records: ["Προσθήκη των στοιχείων που λείπουν", "Add the missing data"], name_runs: ["Τα ονόματα κάθε χώρας μαζί", "Put the names of each nation together"], name_index: ["Διόρθωση μετρήματος", "Correct the counts"], derived: ["Νέο μέτρημα", "Recount"],
+const FIX_T: Record<string, [string, string]> = { player_staff: ["Να γίνουν Coach (κάτω από 29: στοιχεία παίκτη)", "Make them coaches (younger than 29: give them player data)"], links_box: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_kept: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_none: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_np: ["Καθάρισμα των συνδέσεων", "Clear those links"], links_awards_third: ["Καθάρισμα της τρίτης θέσης", "Clear the third place"], links_two_clubs: ["Έξω από εκείνη τη λίστα", "Take them out of that list"], hist_key: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], hist_more: ["Νέα γραμμή ιστορικού με νικητή", "Add a history row with a winner"], eng_rep: ["Φήμη 1000", "Raise their reputation to 1000"], coach_slots: ["Νέο μέτρημα των λιστών", "Recount the club lists"], euro_cfg_names: ["Αφαίρεση των επικεφαλίδων", "Remove those headers"], division_size: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], division_size_exe: ["Μετακίνηση ελεύθερων ομάδων του ίδιου έθνους", "Move in free clubs of the same nation"], zone_nations: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], zone_nations_exe: ["Ήπειρος πίσω στα έθνη χωρίς ήπειρο", "Give the nations without a continent their continent back"], squad_twice: ["Μία θέση για τον καθένα", "Keep one place each"], u21_short: ["Προσθήκη νεαρών παικτών", "Add young players"], reserve_short: ["Συμπλήρωση μέχρι 15", "Fill up to 15"], div_no_nation: ["Έθνος της κατηγορίας τους", "Give them the nation of their division"], setup_stop: ["Αφαίρεση των γραμμών", "Remove those lines"], hist_orphan: ["Αφαίρεση", "Remove"], hist_year: ["Αφαίρεση", "Remove"], hist_noclub: ["Αφαίρεση", "Remove"], job_records: ["Προσθήκη των στοιχείων που λείπουν", "Add the missing data"], name_runs: ["Τα ονόματα κάθε χώρας μαζί", "Put the names of each nation together"], name_index: ["Διόρθωση μετρήματος", "Correct the counts"], derived: ["Νέο μέτρημα", "Recount"],
   dob_range: ["Η πιο κοντινή ηλικία που δέχεται το παιχνίδι", "Give them the nearest age the game accepts"], no_place: ["Απλοί παίκτες, ή φεύγουν από τον σύλλογο", "Make them plain players, or let them leave the club"], club_no_nation: ["Έθνος στον σύλλογο", "Give the club a nation"],
   utf8_text: ["Διόρθωση των ονομάτων", "Repair them"], setup_warn: ["Αφαίρεση όσων αγνοεί το παιχνίδι, σύλλογος στις υπόλοιπες", "Remove the lines the game skips, name the club on the others"] };
 const SIDE_T: Record<string, string> = {
@@ -2132,6 +2139,10 @@ const EXPORT_KINDS = (): [string, string, string][] => [
   ["nonplayers", T("Staff (μη παίκτες)", "Staff (non-players)"), T("Προπονητές, manager, πρόεδροι, σκάουτ, φυσιοθεραπευτές με τα χαρακτηριστικά τους.", "Coaches, managers, chairmen, scouts, physios with their ratings.")],
   ["staff", T("Όλο το staff (βασικά στοιχεία)", "All people (basic data)"), T("Όλα τα άτομα, παίκτες και μη, μόνο με τα κοινά στοιχεία.", "Every person, players and non-players, with the common data only.")],
   ["clubs", T("Σύλλογοι", "Clubs"), T("Φήμη, ταμείο, κατηγορίες, προπόνηση, προσέλευση.", "Reputation, cash, divisions, training, attendance.")],
+  ["referees", T("Διαιτητές", "Referees"), T("Όλα τα στοιχεία: έθνος, πόλη, ικανότητα και τα επτά χαρακτηριστικά.", "Every field: nation, city, ability and the seven attributes.")],
+  ["comp_history", T("Ιστορικό διοργανώσεων", "Competition History"), T("Ποιος κέρδισε κάθε διοργάνωση, κάθε χρονιά (σύλλογοι και εθνικές).", "Who won each competition, year by year (clubs and national teams).")],
+  ["award_history", T("Ιστορικό βραβείων", "Award History"), T("Οι τρεις πρώτοι κάθε βραβείου, κάθε χρονιά.", "The first three of each award, year by year.")],
+  ["career_history", T("Ιστορικό καριέρας", "Career History"), T("Σεζόν, σύλλογοι, συμμετοχές και γκολ κάθε ατόμου.", "Seasons, clubs, matches and goals of each person.")],
   ["nations", T("Έθνη", "Nations"), T("Λίστα εθνών με ID (για αναφορά).", "List of nations with their IDs (for reference).")],
   ["competitions", T("Διοργανώσεις", "Competitions"), T("Λίστα διοργανώσεων με ID (για αναφορά).", "List of competitions with their IDs (for reference).")],
 ];
@@ -2139,22 +2150,33 @@ const FMTS = (): [string, string][] => [["xlsx", T("Excel (.xlsx) — ομαδο
 function tiles(items: [string, string, string][], cur: string, set: (v: string) => void): HTMLElement {
   return h("div", { class: "grid tiles" }, ...items.map(([id, t, d]) => h("div", { class: "tile" + (cur === id ? " sel" : ""), onclick: () => set(id) }, h("div", { class: "t" }, t), h("div", { class: "d" }, d))));
 }
+const isHist = (k: string) => k.endsWith("_history") || k === "history";
 function viewExport(m: HTMLElement) {
   m.append(h("h1", {}, T("Εξαγωγή", "Export")));
+  const src = state.exportDir || state.dir, hist = isHist(state.exportKind);
+  const other = async () => {
+    const d = await cm.pickFolder(T("Φάκελος του παιχνιδιού ή Data", "Game folder or Data folder"), state.exportDir || state.dir || undefined); if (!d) return;
+    try { const dir = await core("dataFolder", null, d); state.exportInfo = await core("dbInfo", T("Άνοιγμα βάσης…", "Opening the database…"), dir); state.exportLk = await core("lookups", null, dir); state.exportDir = dir; state.exportNation = ""; state.exportClub = ""; } catch (e: any) { toast(T("Η βάση δεν φορτώθηκε: ", "The database could not be loaded: ") + e.message); }
+    render();
+  };
+  m.append(h("div", { class: "card" }, h("h3", {}, T("Από ποια βάση", "From Which Database")),
+    h("div", { class: "row wrap" }, h("div", { class: "path" }, src), state.exportDir && h("span", { class: "small" }, `${state.exportInfo?.game ? state.exportInfo.game + " · " : ""}${num(state.exportInfo?.staff ?? 0)} ${T("άτομα", "people")}`),
+      h("button", { class: "btn small", onclick: other }, T("Άλλη βάση…", "Another Database…")), state.exportDir && h("button", { class: "btn small", onclick: () => { state.exportDir = ""; state.exportNation = ""; state.exportClub = ""; render(); } }, T("Η ανοιχτή βάση", "The Open Database"))),
+    h("p", { class: "d" }, T("Διαβάζει και τις βάσεις των CM3 98/99, CM 99/00 και CM 00/01: διάλεξε τον φάκελο του παιχνιδιού. Η ανοιχτή βάση δεν αλλάζει.", "Reads the databases of CM3 98/99, CM 99/00 and CM 00/01 too: choose the folder of the game. The open database does not change."))));
   m.append(h("div", { class: "card" }, h("h3", {}, T("1. Τι θέλεις να εξαγάγεις", "1. What to export")), tiles(EXPORT_KINDS(), state.exportKind, v => { state.exportKind = v; render(); })));
   m.append(h("div", { class: "card" }, h("h3", {}, T("2. Μορφή αρχείου", "2. File format")), h("div", { class: "grid tiles" }, ...FMTS().map(([id, t]) => h("div", { class: "tile" + (state.exportFmt === id ? " sel" : ""), onclick: () => { state.exportFmt = id; render(); } }, h("div", { class: "t" }, t)))),
     state.exportFmt === "xlsx" && fold("xlsxcols", T("Πώς είναι το αρχείο Excel", "What the Excel file looks like"), h("p", { class: "d" }, T("Στο Excel οι στήλες είναι χωρισμένες σε ομάδες με διαφορετικό χρώμα κεφαλίδας (στοιχεία, έθνος, σύλλογος/συμβόλαιο, ικανότητα/φήμη, κρυφά χαρακτηριστικά, θέσεις, τεχνικά, ψυχικά, σωματικά, τερματοφύλακα). Με τα κουμπιά [−] / [+] πάνω από τις στήλες κλείνεις ή ανοίγεις κάθε ομάδα. Η πρώτη γραμμή και η στήλη staff_id μένουν σταθερές όταν κυλάς.", "In Excel the columns are split into groups with different header colours (identity, nationality, club/contract, ability/reputation, hidden attributes, positions, technical, mental, physical, goalkeeping). Use the [−] / [+] buttons above the columns to collapse or expand each group. The first row and the staff_id column stay in place while you scroll.")))));
-  if (["players", "nonplayers", "staff", "clubs"].includes(state.exportKind)) {
-    ensureLookups();
-    const lk = state.lookups;
+  if (["players", "nonplayers", "staff", "clubs", "career_history", "referees"].includes(state.exportKind)) {
+    if (!state.exportDir) ensureLookups();
+    const lk = state.exportDir ? state.exportLk : state.lookups;
     m.append(h("div", { class: "card" }, h("h3", {}, T("3. Μόνο ένα έθνος ή ένας σύλλογος (προαιρετικό)", "3. Only one nation or club (optional)")),
       h("p", { class: "d" }, T("Άφησέ τα κενά για να εξαχθούν όλα. Γράψε για να φιλτράρεται η λίστα και διάλεξε ακριβές όνομα (βελάκια + Enter ή κλικ).", "Leave them empty to export everything. Type to narrow the list and pick an exact name (arrows + Enter, or click).")),
       h("div", { class: "row wrap" },
         h("label", { class: "d" }, T("Έθνος: ", "Nation: "), combo(state.exportNation, lk ? lk.nations : [], T("π.χ. Greece", "e.g. Greece"), v => { state.exportNation = v; })),
-        state.exportKind !== "clubs" && h("label", { class: "d" }, T("Σύλλογος: ", "Club: "), combo(state.exportClub, lk ? lk.clubs : [], T("π.χ. Panathinaikos", "e.g. Panathinaikos"), v => { state.exportClub = v; })),
+        !["clubs", "referees"].includes(state.exportKind) && h("label", { class: "d" }, T("Σύλλογος: ", "Club: "), combo(state.exportClub, lk ? lk.clubs : [], T("π.χ. Panathinaikos", "e.g. Panathinaikos"), v => { state.exportClub = v; })),
         h("button", { class: "btn small", onclick: () => { state.exportNation = ""; state.exportClub = ""; render(); } }, T("Καθαρισμός", "Clear"))),
       state.exportKind === "nonplayers" && h("label", { class: "opt" }, h("input", { type: "checkbox", checked: state.pureStaff, onchange: (e: any) => { state.pureStaff = e.target.checked; } }),
-        h("div", {}, T("Μόνο καθαρό staff (χωρίς player-managers / άτομα που είναι και παίκτες, job 12–15)", "Pure staff only (leave out player-managers / people who are also players, jobs 12–15)"), h("div", { class: "d" }, T("Ιδανικό όταν η βάση προορισμού έχει ήδη τους παίκτες.", "Ideal when the target database already contains the players.")))),
+        h("div", {}, T("Μόνο καθαρό staff (χωρίς παίκτες και άτομα που είναι και παίκτες, job 11–15)", "Pure staff only (leave out players and people who are also players, jobs 11–15)"), h("div", { class: "d" }, T("Ιδανικό όταν η βάση προορισμού έχει ήδη τους παίκτες. Αν λείπει κάποιος με θέση Player που έχει μόνο στοιχεία προπονητή, ο «Έλεγχος βάσης» τον βρίσκει και τον διορθώνει.", "Ideal when the target database already contains the players. People with the job Player who have only a coach's data are left out: Check Database finds and corrects them.")))),
       ));
   }
   m.append(h("button", { class: "btn primary", onclick: async () => {
@@ -2162,9 +2184,9 @@ function viewExport(m: HTMLElement) {
     const f = await cm.pickSave(T("Αποθήκευση εξαγωγής", "Save export"), inLastDir(`${state.exportKind}.${ext}`), [{ name: ext.toUpperCase(), extensions: [ext] }]);
     if (!f) return;
     state.lastDir = dirOf(f);
-    const filter = { nation: state.exportKind !== "nations" ? state.exportNation.trim() : "", club: state.exportKind !== "clubs" ? state.exportClub.trim() : "", pureStaff: state.pureStaff };
+    const filter = { nation: !["nations", "competitions", "comp_history", "award_history"].includes(state.exportKind) ? state.exportNation.trim() : "", club: ["players", "nonplayers", "staff", "career_history"].includes(state.exportKind) ? state.exportClub.trim() : "", pureStaff: state.pureStaff };
     try {
-      const n = await core("exportTable", T("Εξαγωγή δεδομένων…", "Exporting data…"), state.dir, state.exportKind, f, state.exportFmt === "csv," ? "," : ";", filter);
+      const n = state.exportKind === "referees" ? (await core("exportWorld", T("Εξαγωγή δεδομένων…", "Exporting data…"), src, "referees", f, { nation: filter.nation || undefined, delimiter: state.exportFmt === "csv," ? "," : ";" })).rows : await core(hist ? "exportHistory" : "exportTable", T("Εξαγωγή δεδομένων…", "Exporting data…"), src, state.exportKind, f, state.exportFmt === "csv," ? "," : ";", filter);
       toast(T(`Εξήχθησαν ${num(n)} γραμμές.`, `${num(n)} rows exported.`), { label: T("Εμφάνιση αρχείου", "Show file"), fn: () => cm.show(f) });
     } catch (e: any) { toast(T("Σφάλμα: ", "Error: ") + e.message); }
   } }, T("Εξαγωγή…", "Export…")));
@@ -2182,6 +2204,8 @@ const IMPORT_KINDS = (): [string, string, string][] => [
   ["nonplayers", T("Staff (μη παίκτες)", "Staff (non-players)"), T("Αλλαγές και δημιουργία προπονητών, manager, προέδρων κ.λπ.", "Edit and create coaches, managers, chairmen, etc.")],
   ["staff", T("Όλο το staff (βασικά)", "All people (basic)"), T("Μόνο κοινά στοιχεία για όλα τα άτομα, χωρίς δημιουργία.", "Common data of every person only, no creation.")],
   ["clubs", T("Σύλλογοι", "Clubs"), T("Αλλαγές σε υπάρχοντες συλλόγους.", "Edit existing clubs.")],
+  ["referees", T("Διαιτητές", "Referees"), T("Αλλαγές σε υπάρχοντες διαιτητές και προσθήκη νέων.", "Edit existing referees and add new ones.")],
+  ["history", T("Ιστορικά", "Histories"), T("Νικητές διοργανώσεων και βραβείων, ιστορικό καριέρας.", "Winners of competitions and awards, career history.")],
 ];
 function folderBtn(path: string) { return h("button", { class: "btn small", onclick: async () => { const err = await cm.open(path); if (err) toast(T("Δεν άνοιξε ο φάκελος: ", "Could not open the folder: ") + err); } }, T("Άνοιγμα φακέλου", "Open folder")); }
 /** the notes of the core about numbers that are not those of this database, in the language of the screen */
@@ -2190,16 +2214,32 @@ function noteText(n: string): string {
   if (/so the name was used/.test(n)) return T(`${k} γραμμές: ο αριθμός ${what} του αρχείου δεν είναι ο ίδιος στη βάση σου, γι' αυτό χρησιμοποιήθηκε το όνομα.`, n);
   if (/the number was used/.test(n)) return T(`${k} γραμμές: ο αριθμός ${what} και το όνομα δεν ταιριάζουν· χρησιμοποιήθηκε ο αριθμός.`, n);
   if (/looked up by name and date of birth/.test(n)) return T(`${k} γραμμές: το staff_id του αρχείου ανήκει σε άλλον στη βάση σου, γι' αυτό το άτομο αναζητήθηκε με όνομα και ημερομηνία γέννησης.`, n);
+  let x: RegExpExecArray | null;   // the import from an older game
+  if ((x = /^(\d+) rows: (\d+) people are here already( and take the values of the file)?.*, (\d+) are added/.exec(n))) return T(`${x[1]} γραμμές: ${x[2]} άτομα υπάρχουν ήδη ${x[3] ? "και παίρνουν τα στοιχεία του αρχείου" : "και μένουν όπως είναι"}, ${x[4]} προστίθενται.`, n);
+  if (/players of the file are staff here/.test(n)) return T(`${k} παίκτες του αρχείου είναι staff στη βάση σου ${/player data too/.test(n) ? "και παίρνουν και στοιχεία παίκτη" : "και μένουν όπως είναι"}.`, n);
+  if (/staff of the file are players here/.test(n)) return T(`${k} άτομα του staff είναι παίκτες στη βάση σου ${/staff data too/.test(n) ? "και παίρνουν και στοιχεία staff" : "και μένουν όπως είναι"}.`, n);
+  if (/somebody with the same name and nation is here/.test(n)) return T(`${k} άτομα έμειναν έξω: υπάρχει κάποιος με ίδιο όνομα και έθνος, χωρίς ημερομηνία γέννησης ή με διαφορά έως έναν χρόνο.`, n);
+  if (/their club is not in this database/.test(n)) return T(`${k} άτομα: ο σύλλογός τους δεν υπάρχει στη βάση σου. Οι νέοι μπαίνουν χωρίς σύλλογο, οι υπόλοιποι μένουν εκεί που είναι.`, n);
+  if (/found no free place in their club/.test(n)) return T(`${k} άτομα δεν βρήκαν θέση στον σύλλογό τους. Οι νέοι μπαίνουν χωρίς σύλλογο, οι υπόλοιποι μένουν εκεί που είναι.`, n);
+  if (/clubs of the file are not in this database/.test(n)) return T(`${k} σύλλογοι του αρχείου δεν υπάρχουν στη βάση σου. Οι κατηγορίες του αρχείου δεν χρησιμοποιήθηκαν, γιατί οι λίγκες του παιχνιδιού έχουν σταθερό μέγεθος.`, n);
+  if (/^Only the first \d+ changed rows/.test(n)) return T("Φαίνονται μόνο οι πρώτες 200 αλλαγμένες γραμμές.", n);
+  if (/^Nothing to do/.test(n)) return T("Δεν χρειάζεται καμία αλλαγή: το αρχείο συμφωνεί με τη βάση.", n);
+  if (/so the records are found by their names/.test(n)) return T("Οι αριθμοί του αρχείου ανήκουν σε άλλη βάση, γι' αυτό οι εγγραφές βρίσκονται με το όνομά τους.", n);
+  if (/records of the file are not in the database/.test(n)) return T(`${k} εγγραφές του αρχείου δεν υπάρχουν στη βάση και έμειναν έξω: ${n.slice(n.indexOf(": ") + 2)}`, n);
   if (/preferred players of managers/.test(n)) return T(`${k} προτιμώμενοι παίκτες προπονητών έμειναν έξω: οι αριθμοί τους δεν είναι της βάσης σου.`, n);
   return n;
 }
+const dmyText = (d: string) => d.split("-").reverse().join("/");
 function renderReport(r: any): HTMLElement {
   const box = h("div", {});
   box.append(h("div", { class: "grid stats" }, stat(r.rowsRead, T("γραμμές στο αρχείο", "rows in the file")), stat(r.rowsToChange, T("γραμμές με αλλαγές", "rows with changes")), stat(r.rowsToCreate, T("νέα άτομα", "new people")), stat(r.fieldsToChange, T("πεδία προς αλλαγή", "fields to change")), stat(r.errors.length, T("λάθη", "errors"), r.errors.length ? "bad" : "ok")));
   if (r.ignoredColumns?.length) box.append(h("div", { class: "msg warn" }, T("Οι παρακάτω στήλες δεν αναγνωρίστηκαν και αγνοήθηκαν: ", "These columns were not recognised and were ignored: ") + r.ignoredColumns.join(", ")));
   for (const n of r.notes) box.append(h("div", { class: "msg warn" }, noteText(n)));
+  const more = (title: string, rows: string[], total: number) => rows.length ? box.append(h("details", { class: "msg ok" }, h("summary", {}, `${title} (${num(total)})`), h("ul", { class: "errs" }, ...rows.map(t => h("li", {}, t)), total > rows.length ? h("li", {}, "…") : ""))) : undefined;
+  if (r.similar) more(T("Πιθανόν υπάρχουν ήδη", "Probably Here Already"), r.similar.map((x: any) => `${T("γραμμή", "row")} ${x.row}: ${x.name}, ${x.dob ? dmyText(x.dob) : T("χωρίς ημερομηνία", "no date")} / ${T("στη βάση", "in the database")}: ${x.here ? dmyText(x.here) : T("χωρίς ημερομηνία", "no date")} (ID ${x.id})`), r.similarCount);
+  if (r.noPlace) more(T("Δεν βρήκαν θέση", "No Free Place"), r.noPlace.map((x: any) => `${T("γραμμή", "row")} ${x.row}: ${x.name}, ${x.club}${x.stays ? T(" (μένει εκεί που είναι)", " (stays where they are)") : ""}`), r.noPlaceCount);
   if (r.fixes && r.fixes.length) box.append(h("div", { class: "msg ok" }, T("Αυτόματες διορθώσεις (πόσες γραμμές/τιμές):", "Automatic repairs (rows/values):"), h("ul", { class: "errs" }, ...r.fixes.map((f: any) => h("li", {}, `${f.what}: ${num(f.count)}`)))));
-  if (r.dupSkipped) box.append(h("div", { class: "msg ok" }, T(`Αφέθηκαν έξω ${num(r.dupSkipped)} διπλές γραμμές (δες «Διπλές εγγραφές» πιο πάνω).`, `${num(r.dupSkipped)} duplicate rows were left out (see “Duplicate rows” above).`)));
+  if (r.dupSkipped) box.append(h("div", { class: "msg ok" }, T(`Αφέθηκαν έξω ${num(r.dupSkipped)} διπλές γραμμές${r.similar ? "" : " (δες «Διπλές εγγραφές» πιο πάνω)"}.`, `${num(r.dupSkipped)} duplicate rows were left out${r.similar ? "" : " (see “Duplicate rows” above)"}.`)));
   if (r.rowsSkipped) box.append(h("div", { class: "msg warn" }, T(`Παραλείφθηκαν ${num(r.rowsSkipped)} γραμμές που δεν διορθώνονται (δεν θα εισαχθούν):`, `${num(r.rowsSkipped)} rows that cannot be repaired were left out (they will not be imported):`), h("ul", { class: "errs" }, ...r.skipped.map((e: string) => h("li", {}, e)))));
   if (r.errors.length) box.append(h("div", { class: "msg bad" }, T("Δεν θα γραφτεί ΤΙΠΟΤΑ μέχρι να διορθωθούν τα λάθη (είτε αποθηκεύεται όλο είτε τίποτα):", "NOTHING will be written until the errors are fixed (everything or nothing is saved):"), " ", copyBtn(() => r.errors.slice(0, 200).join("\n")), errorGroups(r.errors)));
   if (r.applied) box.append(h("div", { class: "msg ok" }, T("✔ Οι αλλαγές γράφτηκαν. ", "✔ The changes were written. ") + (r.verified || ""),
@@ -2213,11 +2253,14 @@ function renderReport(r: any): HTMLElement {
       h("td", {}, ...c.fields.map((f: any) => h("span", { class: "fchip" }, f.name + ": ", h("span", { class: "old" }, String(f.old)), h("span", { class: "arrow" }, "→"), h("span", { class: "new" }, String(f.new)))))))))));
   return box;
 }
+/** the report of the referees in the form of the others */
+function refereeReport(r: any): any { return { fixes: [], skipped: [], rowsSkipped: 0, duplicates: [], dupSkipped: 0, unknown: [], ...r, creates: r.creates.map((c: any) => ({ nation: "", club: "", job: T("Διαιτητής", "Referee"), ...c })) }; }
 function viewImport(m: HTMLElement) {
   m.append(h("h1", {}, T("Εισαγωγή", "Import")));
   const k = state.importKind, canCreate = (k === "players" || k === "nonplayers") && state.info.canCreatePeople;
   const reset = () => { state.report = null; state.annotated = null; state.skipRows = null; state.aliases = {}; state.dupTicks = {}; };
   m.append(h("div", { class: "card" }, h("h3", {}, T("1. Τι περιέχει το αρχείο", "1. What the file contains")), tiles(IMPORT_KINDS(), k, v => { state.importKind = v; reset(); render(); })));
+  if (k === "history") { viewImportHistory(m); return; }
   m.append(h("div", { class: "card" }, h("h3", {}, T("2. Αρχείο", "2. File")), h("div", { class: "row" },
     h("div", { class: "path" + (state.importFile ? "" : " empty") }, state.importFile || T("Δεν έχει επιλεγεί αρχείο", "No file selected")),
     h("div", { class: "d" }, T("ή σύρε το αρχείο πάνω στο παράθυρο", "or drag the file onto the window")),
@@ -2230,31 +2273,40 @@ function viewImport(m: HTMLElement) {
     ["add", T("Προσθήκη νέων", "Add as new"), T("Όλες οι γραμμές του αρχείου γίνονται ΝΕΑ άτομα με νέα ID. Το staff_id του αρχείου αγνοείται. Ιδανικό για κενή βάση.", "Every row of the file becomes a NEW person with a new ID. The staff_id of the file is ignored. Ideal for a blank database.")],
     ["update", T("Ενημέρωση υπαρχόντων", "Update existing"), T("Οι γραμμές αλλάζουν τα άτομα με το ίδιο staff_id. Δεν δημιουργείται κανείς νέος.", "Rows change the people with the same staff_id. Nobody new is created.")],
     ["both", T("Ενημέρωση + προσθήκη", "Update + add"), T("Αν το staff_id υπάρχει στη βάση, ενημερώνεται. Αν λείπει ή δεν υπάρχει, δημιουργείται νέο άτομο.", "If the staff_id exists in the database the person is updated. If it is missing or unknown, a new person is created.")],
+    ["old", T("Από παλιότερο παιχνίδι", "From An Older Game"), T("Για εξαγωγή από CM3 98/99, CM 99/00, CM 00/01 ή άλλη βάση. Άτομα, σύλλογοι και έθνη βρίσκονται με το όνομα, όχι με τον αριθμό.", "For an export from CM3 98/99, CM 99/00, CM 00/01 or another database. People, clubs and nations are found by name, not by number.")],
   ];
   const modeCard = peopleKind
     ? h("div", { class: "card" }, h("h3", {}, T("3. Τι να γίνει με τις γραμμές", "3. What should happen to the rows")),
         canCreate ? tiles(modes, mode, v => { state.mode = v; reset(); render(); }) : h("div", { class: "msg warn" }, T("Η δημιουργία νέων ατόμων δεν είναι διαθέσιμη σε αυτή τη βάση· οι γραμμές θα ενημερώσουν υπάρχοντα άτομα.", "Creating new people is not available in this database; rows will update existing people.")),
         canCreate && state.info.players + state.info.nonPlayers <= 5 && mode === "add" && h("p", { class: "d" }, T("Η βάση είναι σχεδόν κενή, γι' αυτό προτείνεται η «Προσθήκη νέων».", "The database is almost empty, so “Add as new” is suggested.")))
-    : h("div", { class: "card" }, h("h3", {}, T("3. Τι θα γίνει", "3. What will happen")), h("p", { class: "d" }, k === "clubs" ? T("Οι γραμμές ενημερώνουν υπάρχοντες συλλόγους (με club_id ή όνομα).", "Rows update existing clubs (by club_id or name).") : T("Οι γραμμές ενημερώνουν τα κοινά στοιχεία υπαρχόντων ατόμων (με staff_id). Δεν δημιουργούνται νέα άτομα.", "Rows update the common data of existing people (by staff_id). Nobody new is created.")));
+    : h("div", { class: "card" }, h("h3", {}, T("3. Τι θα γίνει", "3. What will happen")), h("p", { class: "d" }, k === "referees" ? T("Οι γραμμές ενημερώνουν τον διαιτητή με το ίδιο official_id. Σε αρχείο από άλλη βάση, ή χωρίς official_id, ο διαιτητής βρίσκεται με το όνομα. Ένα κενό κελί αφήνει την τιμή που υπάρχει.", "Rows update the referee with the same official_id. In a file from another database, or without an official_id, the referee is found by name. An empty cell keeps the value that is there.") : k === "clubs" ? T("Οι γραμμές ενημερώνουν υπάρχοντες συλλόγους (με club_id ή όνομα).", "Rows update existing clubs (by club_id or name).") : T("Οι γραμμές ενημερώνουν τα κοινά στοιχεία υπαρχόντων ατόμων (με staff_id). Δεν δημιουργούνται νέα άτομα.", "Rows update the common data of existing people (by staff_id). Nobody new is created.")));
   m.append(modeCard);
   const sw = (key: string, title: string, desc: string, enabled = true) =>
     h("label", { class: "opt" + (enabled ? "" : " dis") }, h("input", { type: "checkbox", checked: enabled && state.opt[key], disabled: !enabled, onchange: (e: any) => { state.opt[key] = e.target.checked; reset(); render(); } }), h("div", {}, h("div", {}, title), h("div", { class: "d" }, desc)));
-  const creating = canCreate && mode !== "update";
+  const oldClubs = k === "clubs" && !!state.opt.oldClubs, old = peopleKind && mode === "old", creating = canCreate && mode !== "update" && !old;
+  if (old) m.append(h("div", { class: "card" }, h("h3", {}, T("4. Από παλιότερο παιχνίδι", "4. From An Older Game")),
+    tiles([["missing", T("Μόνο όσοι λείπουν", "Only Those Who Are Missing"), T("Μπαίνουν μόνο άτομα που δεν υπάρχουν στη βάση. Όσοι υπάρχουν δεν αλλάζουν.", "Only people who are not in the database are added. Those who are here do not change.")],
+      ["merge", T("Προσθήκη και ενημέρωση", "Add And Update"), T("Όσοι υπάρχουν παίρνουν και τα στοιχεία του αρχείου: ικανότητες, σύλλογο, συμβόλαιο. Ένα 0 δεν αλλάζει τίποτα.", "Those who are here also take the values of the file: attributes, club, contract. A 0 changes nothing.")]], state.opt.oldMode, v => { state.opt.oldMode = v; reset(); render(); }),
+    h("div", { class: "opts", style: "margin-top:12px" }, h("label", { class: "d" }, T("Χρόνια που προστίθενται στα συμβόλαια: ", "Years Added To The Contracts: "), h("input", { type: "number", min: "0", max: "50", style: "width:80px", value: String(state.opt.contractYears), onchange: (e: any) => { state.opt.contractYears = Math.max(0, Math.min(50, Math.trunc(Number(e.target.value)) || 0)); reset(); render(); } }), T("  98/99: 3, 99/00: 2, 00/01: 1. Με 0 μένουν όπως είναι και πολλά έχουν λήξει.", "  98/99: 3, 99/00: 2, 00/01: 1. With 0 they stay as they are, and many have ended.")),
+      sw("addSimilar", T("Προσθήκη και όσων πιθανόν υπάρχουν ήδη", "Also Add Those Who Are Probably Here"), T("Άτομα με ίδιο όνομα και έθνος με κάποιον της βάσης, όπου λείπει η μία ημερομηνία γέννησης ή διαφέρει έως έναν χρόνο. Αλλιώς μένουν έξω και φαίνονται σε λίστα.", "People with the name and nation of somebody in the database, where one date of birth is missing or they are at most a year apart. Otherwise they are left out and listed.")))));
   const adv = h("details", { class: "card adv", open: state.advOpen ? "" : undefined, ontoggle: (e: any) => { state.advOpen = e.target.open; } }, h("summary", {}, T("Σύνθετες επιλογές", "Advanced options")), h("div", { class: "opts" },
     creating && sw("autoFix", T("Αυτόματη διόρθωση ελλιπών στοιχείων (προτείνεται)", "Repair missing data automatically (recommended)"), T("Συμπληρώνει ό,τι λείπει στα νέα άτομα (έθνος, ημερομηνία γέννησης, όνομα), φέρνει τιμές εκτός ορίων στα όρια και αφαιρεί χαρακτήρες που το παιχνίδι δεν δείχνει. Όλα καταγράφονται στο αποτέλεσμα.", "Fills in what is missing for new people (nation, date of birth, name), brings out-of-range values into range and removes characters the game cannot display. Everything is listed in the result.")),
     creating && state.opt.autoFix && h("div", { class: "row", style: "gap:12px;flex-wrap:wrap" },
       h("label", { class: "d" }, T("Έθνος όταν δεν υπάρχει ούτε σύλλογος: ", "Nation when there is no club either: "), h("input", { type: "text", value: state.opt.fallbackNation, placeholder: "England", oninput: (e: any) => { state.opt.fallbackNation = e.target.value; reset(); } })),
       h("label", { class: "d" }, T("Ημερομηνία γέννησης όταν λείπει εντελώς: ", "Date of birth when it is completely missing: "), h("input", { type: "text", value: state.opt.defaultDob, placeholder: "01/01/1980", oninput: (e: any) => { state.opt.defaultDob = e.target.value; reset(); } }))),
+    k === "clubs" && sw("oldClubs", T("Από παλιότερο παιχνίδι", "From An Older Game"), T("Για εξαγωγή συλλόγων από CM3 98/99, CM 99/00, CM 00/01 ή άλλη βάση. Οι σύλλογοι βρίσκονται με το όνομα, όσοι δεν υπάρχουν μένουν έξω και οι κατηγορίες δεν αλλάζουν.", "For an export of clubs from CM3 98/99, CM 99/00, CM 00/01 or another database. Clubs are found by name, those that are not here are left out, and the divisions do not change.")),
     peopleKind && mode !== "add" && sw("matchByName", T("Αντιστοίχιση με όνομα + ημερομηνία γέννησης", "Match by name + date of birth"), T("Για αρχεία χωρίς στήλη staff_id (π.χ. από το TransferTool).", "For files without a staff_id column (e.g. from TransferTool).")),
     k === "players" && sw("deriveFromValue", T("Υπολογισμός φήμης και μισθού από την αξία", "Derive reputation and wage from the value"), T("Αν δοθεί value αλλά όχι world_rep / wage, συμπληρώνονται αυτόματα.", "If a value is given but no world_rep / wage, they are filled in automatically.")),
-    k !== "clubs" && sw("skipInvalid", T("Παράλειψη γραμμών με λάθη", "Skip rows with errors"), T("Οι γραμμές που έχουν λάθος αφήνονται έξω και αναφέρονται, αντί να μπλοκάρουν όλη την εισαγωγή.", "Rows that have an error are left out and listed, instead of blocking the whole import."))));
-  m.append(adv);
+    k === "referees" && sw("addReferees", T("Προσθήκη διαιτητών που δεν υπάρχουν", "Add Referees That Are Not Here"), T("Γραμμές χωρίς official_id, ή από άλλη βάση, που δεν ταιριάζουν με κανέναν γίνονται νέοι διαιτητές. Αλλιώς μένουν έξω.", "Rows without an official_id, or from another database, that fit nobody become new referees. Otherwise they are left out.")),
+    k !== "clubs" && k !== "referees" && sw("skipInvalid", T("Παράλειψη γραμμών με λάθη", "Skip rows with errors"), T("Οι γραμμές που έχουν λάθος αφήνονται έξω και αναφέρονται, αντί να μπλοκάρουν όλη την εισαγωγή.", "Rows that have an error are left out and listed, instead of blocking the whole import."))));
+  if (!old) m.append(adv);
   const curKey = () => JSON.stringify([state.dir, k, state.importFile, state.opt, mode, state.skipRows, state.aliases]);
   const effOpt = () => ({ ...state.opt, skipRows: state.skipRows ?? undefined, aliases: state.aliases, allowCreate: canCreate && mode !== "update", ignoreStaffId: canCreate && mode === "add", matchByName: peopleKind && mode !== "add" && state.opt.matchByName, autoFix: canCreate && mode !== "update" && state.opt.autoFix, deriveFromValue: k === "players" && state.opt.deriveFromValue });
   const run = async (apply: boolean) => {
     if (!state.importFile) { toast(T("Διάλεξε πρώτα αρχείο.", "Choose a file first.")); return; }
     try {
-      const r = await core("importFile", apply ? T("Εγγραφή και επαλήθευση…", "Writing and verifying…") : T("Έλεγχος αρχείου…", "Checking the file…"), state.dir, k, state.importFile, effOpt(), apply);
+      const r = k === "referees" ? refereeReport(await core("importWorld", apply ? T("Εγγραφή και επαλήθευση…", "Writing and verifying…") : T("Έλεγχος αρχείου…", "Checking the file…"), state.dir, "referees", state.importFile, { add: !!state.opt.addReferees }, apply)) : old ? await core("importOldPeople", apply ? T("Εγγραφή και επαλήθευση…", "Writing and verifying…") : T("Έλεγχος αρχείου…", "Checking the file…"), state.dir, k, state.importFile, { mode: state.opt.oldMode, contractYears: state.opt.contractYears, addSimilar: !!state.opt.addSimilar, aliases: state.aliases }, apply)
+        : oldClubs ? await core("importOldClubs", apply ? T("Εγγραφή και επαλήθευση…", "Writing and verifying…") : T("Έλεγχος αρχείου…", "Checking the file…"), state.dir, state.importFile, apply) : await core("importFile", apply ? T("Εγγραφή και επαλήθευση…", "Writing and verifying…") : T("Έλεγχος αρχείου…", "Checking the file…"), state.dir, k, state.importFile, effOpt(), apply);
       state.report = r; state.previewKey = curKey(); state.annotated = null; if (!state.skipRows) state.dupTicks = {};
       if (apply && r.applied) { await refreshInfoQuiet(); resetAfterPeopleChange(); state.lookups = await core("edLookups", null, state.dir); clubState.res = null; logged("import", `Import ${k}: ${state.importFile.split(/[\\/]/).pop()} (${r.rowsToChange ?? ""} rows)`, r.backup); }
     } catch (e: any) { state.report = { fatal: e.message }; }
@@ -2274,7 +2326,7 @@ function viewImport(m: HTMLElement) {
   m.append(h("div", { class: "row" }, h("button", { class: "btn primary", onclick: () => run(false) }, T("Προεπισκόπηση (δεν γράφει)", "Preview (writes nothing)")),
     h("button", { class: "btn danger", disabled: !(fresh && r.ok && !r.applied && (r.rowsToChange || r.rowsToCreate)), onclick: () => run(true) }, T("Εφαρμογή αλλαγών", "Apply changes")),
     fresh ? "" : h("span", { class: "small" }, state.importFile ? T("Η εφαρμογή ανοίγει μετά την προεπισκόπηση.", "Apply opens after the preview.") : T("Διάλεξε πρώτα αρχείο.", "Choose a file first."))));
-  if (r && !r.fatal && (r.errors.length || r.rowsSkipped || (r.fixes && r.fixes.length))) {
+  if (r && !r.fatal && k !== "referees" && !old && !oldClubs && (r.errors.length || r.rowsSkipped || (r.fixes && r.fixes.length))) {
     m.append(h("div", { class: "card" }, h("h3", {}, T("Αρχείο με σημειωμένα προβλήματα (XLSX)", "File with the problems marked (XLSX)")),
       h("p", { class: "d" }, T("Δημιουργεί αντίγραφο του αρχείου σου όπου οι γραμμές με πρόβλημα είναι χρωματισμένες: κόκκινο = λάθος (τα κελιά που φταίνε πιο έντονα), πορτοκαλί = παραλείφθηκε, κίτρινο = διορθώθηκε αυτόματα. Οι στήλες _row, _status και _problems εξηγούν τι να αλλάξεις· τις διορθώνεις και ξανακάνεις εισαγωγή.", "Creates a copy of your file in which the rows with problems are coloured: red = error (the guilty cells in a stronger red), orange = left out, yellow = repaired automatically. The _row, _status and _problems columns say what to change; fix them and import again.")),
       h("label", { class: "opt" }, h("input", { type: "checkbox", checked: state.onlyProblems, onchange: (e: any) => { state.onlyProblems = e.target.checked; } }), h("div", {}, h("div", {}, T("Μόνο οι γραμμές με πρόβλημα", "Only the rows with problems")), h("div", { class: "d" }, T("Αλλιώς γράφονται και οι σωστές γραμμές (πολύ μεγαλύτερο αρχείο).", "Otherwise the correct rows are written too (a much bigger file).")))),
@@ -2284,8 +2336,66 @@ function viewImport(m: HTMLElement) {
   }
   const rerun = () => { state.report = state.report; run(false); };
   if (r && !r.fatal && r.duplicates && r.duplicates.length) m.append(dupCard(r, rerun));
-  if (r && !r.fatal && r.unknown && r.unknown.length) m.append(unknownCard(r, rerun));
+  if (r && !r.fatal && r.unknown && r.unknown.length && !oldClubs) m.append(unknownCard(r, rerun));
   if (r) { const out = h("div", {}); out.append(r.fatal ? errBox(r.fatal) : renderReport(r)); m.append(h("div", { class: "card" }, h("h3", {}, T("Αποτέλεσμα", "Result")), out)); }
+}
+/** what the core says about histories, in the language of the screen */
+function histNote(n: string): string {
+  const k = /^(\d+)/.exec(n)?.[1] ?? ""; let x: RegExpExecArray | null;
+  if (/history stays as it was/.test(n)) return T(`${k} διοργανώσεις, βραβεία ή άτομα έχουν γραμμή με πρόβλημα: το ιστορικό τους έμεινε όπως ήταν.`, n);
+  if (/found by name and date of birth/.test(n)) return T(`${k} γραμμές: το staff_id ανήκει σε άλλον στη βάση σου, γι' αυτό το άτομο βρέθηκε με όνομα και ημερομηνία γέννησης.`, n);
+  if ((x = /^People in awards: (\d+) are in the database, (\d+)/.exec(n))) return T(`Άτομα στα βραβεία: ${x[1]} υπάρχουν στη βάση, ${x[2]} μπαίνουν μόνο ως ονόματα.`, n);
+  return noteText(n);
+}
+function viewImportHistory(m: HTMLElement) {
+  const s = state.hist, key = () => JSON.stringify([state.dir, s.file, s.mode, s.skip, s.correct]), clear = () => { s.rep = null; s.plan = null; s.err = ""; s.done = ""; };
+  const setFile = async (f: string) => { clear(); s.file = f; s.kind = ""; try { s.kind = await core("historyFileKind", T("Έλεγχος αρχείου…", "Checking the file…"), f); } catch (e: any) { s.err = e.message; } render(); };
+  if (state.importFile && state.importFile !== s.file) { void setFile(state.importFile); return; }   // a file that was dropped on the window
+  const win = s.kind === "winners", names: Record<string, string> = { comp_history: T("Ιστορικό διοργανώσεων", "Competition History"), award_history: T("Ιστορικό βραβείων", "Award History"), career_history: T("Ιστορικό καριέρας", "Career History"), winners: T("Λίστα πραγματικών νικητών", "List Of Real Winners") };
+  m.append(h("div", { class: "card" }, h("h3", {}, T("2. Αρχείο", "2. File")), h("div", { class: "row wrap" }, h("div", { class: "path" + (s.file ? "" : " empty") }, s.file || T("Δεν έχει επιλεγεί αρχείο", "No file selected")), s.kind ? h("span", { class: "small" }, names[s.kind]) : "",
+    h("button", { class: "btn", onclick: async () => { const f = await cm.pickOpen(T("Αρχείο εισαγωγής", "Import file"), [{ name: "Excel / CSV", extensions: ["xlsx", "csv"] }]); if (f) { state.importFile = f; await setFile(f); } } }, T("Επιλογή αρχείου…", "Choose file…"))),
+    h("p", { class: "d" }, T("Ένα αρχείο από την «Εξαγωγή» (ιστορικό διοργανώσεων, βραβείων ή καριέρας) ή μια λίστα πραγματικών νικητών με στήλες Competition ή Award, Season, 1st, 2nd, 3rd.", "A file from Export (competition, award or career history), or a list of real winners with the columns Competition or Award, Season, 1st, 2nd, 3rd."))));
+  const opt = (k: "skip" | "correct", t: string, d: string) => h("label", { class: "opt" }, h("input", { type: "checkbox", checked: s[k], onchange: (e: any) => { s[k] = e.target.checked; clear(); render(); } }), h("div", {}, h("div", {}, t), h("div", { class: "d" }, d)));
+  if (s.kind) m.append(h("div", { class: "card" }, h("h3", {}, T("3. Τι να γίνει με τις γραμμές", "3. What should happen to the rows")), win
+    ? h("div", { class: "opts" }, h("p", { class: "d" }, T("Συμπληρώνει χρονιές και θέσεις που λείπουν. Βρίσκει μόνο του πώς μετράει τις χρονιές κάθε διοργάνωση. Ο τελευταίος νικητής κάθε διοργάνωσης μένει, γιατί από αυτόν παίρνει ομάδες το παιχνίδι για τα κύπελλα.", "Fills in seasons and places that are missing. It finds out by itself how each competition counts its years. The newest winner of every competition stays, because the game takes teams for its cups from it.")),
+        opt("correct", T("Διόρθωση και λάθος νικητών", "Correct Wrong Winners Too"), T("Αλλιώς οι χρονιές που έχουν ήδη νικητή δεν αλλάζουν.", "Otherwise years that already have a winner do not change.")))
+    : h("div", {}, tiles([["add", T("Προσθήκη και αλλαγή", "Add And Change"), T("Προσθέτει όσα λείπουν και αλλάζει όσα διαφέρουν. Δεν σβήνει τίποτα.", "Adds what is missing and changes what is different. Deletes nothing.")], ["replace", T("Αντικατάσταση", "Replace"), T("Κάθε διοργάνωση, βραβείο ή άτομο του αρχείου έχει μετά ακριβώς τις γραμμές του αρχείου. Τα υπόλοιπα δεν αλλάζουν.", "Every competition, award or person in the file then has exactly the rows of the file. The others do not change.")]], s.mode, v => { s.mode = v; clear(); render(); }),
+        h("div", { class: "opts" }, opt("skip", T("Παράλειψη γραμμών με λάθη", "Skip Rows With Errors"), T("Χρήσιμο για αρχείο από άλλη βάση: όποιος σύλλογος ή άτομο δεν υπάρχει εδώ μένει έξω και αναφέρεται.", "Useful for a file from another database: clubs and people that are not here are left out and listed."))))));
+  const run = async (apply: boolean) => {
+    const what = apply ? T("Εγγραφή και επαλήθευση…", "Writing and verifying…") : T("Έλεγχος αρχείου…", "Checking the file…"); s.err = ""; s.done = "";
+    try {
+      if (win) {
+        const a = { correct: s.correct }; if (!apply) s.plan = await core("previewHistory", what, state.dir, s.file, a);
+        else { const r = await core("importHistory", what, state.dir, s.file, a); s.plan = r.plan; s.done = r.backup; }
+      } else { s.rep = await core("importHistoryRows", what, state.dir, s.file, { mode: s.mode, skipProblems: s.skip }, apply); if (s.rep.applied) s.done = s.rep.backup; }
+      s.key = key();
+      if (s.done) { logged("import", `Import ${s.kind}: ${s.file.split(/[\\/]/).pop()}`, s.done); await refreshInfoQuiet(); resetAfterPeopleChange(); }
+    } catch (e: any) { s.rep = null; s.plan = null; s.err = e.message; }
+    render();
+  };
+  const r = s.rep, p = s.plan, fresh = s.key === key(), can = fresh && !s.done && (win ? !!p?.lines.length : !!r?.ok && r.added + r.changed + r.removed > 0);
+  if (s.kind) m.append(h("div", { class: "row" }, h("button", { class: "btn primary", onclick: () => run(false) }, T("Προεπισκόπηση (δεν γράφει)", "Preview (writes nothing)")), h("button", { class: "btn danger", disabled: !can, onclick: () => run(true) }, T("Εφαρμογή αλλαγών", "Apply changes")),
+    r || p ? "" : h("span", { class: "small" }, T("Η εφαρμογή ανοίγει μετά την προεπισκόπηση.", "Apply opens after the preview."))));
+  if (s.err) m.append(h("div", { class: "card" }, errBox(s.err)));
+  if (!r && !p) return;
+  const box = h("div", { class: "card" }, h("h3", {}, T("Αποτέλεσμα", "Result"))), table = (head: string[], rows: (string | number)[][]) => h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...head.map(x => h("th", {}, x)))), h("tbody", {}, ...rows.map(l => h("tr", {}, ...l.map(x => h("td", {}, String(x))))))));
+  if (s.done) box.append(h("div", { class: "msg ok" }, T("✔ Οι αλλαγές γράφτηκαν. ", "✔ The changes were written. "), h("div", { class: "small" }, T("Αντίγραφο ασφαλείας των αρχικών αρχείων: ", "Backup of the original files: ") + s.done, " ", folderBtn(s.done)), undoBtn(s.done)));
+  if (r) {
+    box.append(h("div", { class: "grid stats" }, stat(r.rowsRead, T("γραμμές στο αρχείο", "rows in the file")), stat(r.added, T("νέες γραμμές", "new rows")), stat(r.changed, T("γραμμές που αλλάζουν", "rows that change")), stat(r.removed, T("γραμμές που φεύγουν", "rows that go")), stat(r.errorCount, T("λάθη", "errors"), r.errorCount ? "bad" : "ok")));
+    if (r.ok && !(r.added + r.changed + r.removed)) box.append(h("div", { class: "msg ok" }, T("Η βάση έχει ήδη ό,τι λέει το αρχείο.", "The database already has everything that the file says.")));
+    for (const n of r.notes) box.append(h("div", { class: "msg warn" }, histNote(n)));
+    if (r.errorCount) box.append(h("div", { class: "msg bad" }, T("Δεν θα γραφτεί τίποτα μέχρι να διορθωθούν τα λάθη, ή διάλεξε «Παράλειψη γραμμών με λάθη».", "Nothing will be written until the errors are fixed, or choose “Skip Rows With Errors”."), " ", copyBtn(() => r.errors.join("\n")), errorGroups(r.errors)));
+    if (r.skippedCount) box.append(h("div", { class: "msg warn" }, T(`${num(r.skippedCount)} γραμμές έμειναν έξω:`, `${num(r.skippedCount)} rows were left out:`), " ", copyBtn(() => r.skipped.join("\n")), errorGroups(r.skipped)));
+    if (r.lines.length) box.append(table([T("Ποιο", "Which"), T("Τώρα", "Now"), T("Μετά", "After")], r.lines.map((l: any) => [l.title, l.old || "—", l.new || "—"])));
+    if (r.added + r.changed + r.removed > r.lines.length) box.append(h("p", { class: "small" }, T(`Φαίνονται οι πρώτες ${r.lines.length} αλλαγές.`, `The first ${r.lines.length} changes are shown.`)));
+  } else {
+    box.append(h("div", { class: "grid stats" }, stat(p.added, T("νέες χρονιές", "seasons added")), stat(p.filled, T("συμπληρώθηκαν", "filled in")), stat(p.corrected, T("διορθώθηκαν", "corrected")), stat(p.missing.length, T("σύλλογοι που λείπουν", "clubs not here")), stat(p.skipped.length, T("διοργανώσεις που δεν ταιριάζουν", "competitions that do not match"))));
+    if (!p.lines.length) box.append(h("div", { class: "msg ok" }, T("Η βάση έχει ήδη ό,τι λέει το αρχείο.", "The database already has everything that the file says.")));
+    const list = (t: string, l: string[]) => l.length ? box.append(fold("h" + t, `${t} (${num(l.length)})`, h("p", { class: "d" }, l.join(", ")))) : 0;
+    if (p.lines.length) box.append(table([T("Διοργάνωση ή βραβείο", "Competition Or Award"), T("Νέες", "Added"), T("Συμπληρώθηκαν", "Filled In"), T("Διορθώθηκαν", "Corrected"), T("Τελευταίος νικητής", "Last Holder")], p.lines.map((l: any) => [l.name, l.added, l.filled, l.corrected, l.changed ? `${l.before} → ${l.after}` : l.after])));
+    list(T("Σύλλογοι που δεν υπάρχουν στη βάση", "Clubs That Are Not In The Database"), p.missing.map((x: any) => `${x.name} (${x.competition}, ${x.rows})`)); list(T("Διοργανώσεις που δεν ταιριάζουν με το αρχείο", "Competitions That Do Not Match The File"), p.skipped); list(T("Ονόματα που η βάση δεν έχει", "Names That The Database Does Not Have"), p.unknown);
+  }
+  m.append(box);
 }
 async function refreshInfoQuiet() { try { state.info = (await cm.call("dbInfo", state.dir)).result; } catch { /* ignore */ } }
 
@@ -2430,6 +2540,7 @@ const JOBS: [number, string, string, string, string][] = [
   [13, "Player/Assistant Manager", "Παίκτης που είναι και βοηθός προπονητή", "θέση βοηθού + θέση στην αποστολή", "assistant place + a squad place"],
   [14, "Player/Reserve Team Manager", "Παίκτης που προπονεί και την ομάδα αποθεμάτων", "θέση manager + θέση στην αποστολή", "manager place + a squad place"],
   [15, "Player/Coach", "Παίκτης που είναι και coach", "θέση coach + θέση στην αποστολή", "coach place + a squad place"],
+  [17, "Media Pundit", "Σχολιαστής στα ΜΜΕ", "δεν πιάνει θέση", "takes no place"],
 ];
 function viewHelp(m: HTMLElement) {
   const sec = (title: string, ...kids: (HTMLElement | string)[]) => h("details", { class: "fold help" }, h("summary", {}, title), ...kids);

@@ -153,13 +153,13 @@ function ask(w: Worker, first: { fn: string; args: unknown[] } | null): Promise<
     if (first) w.postMessage(first);
   });
 }
-const sigOf = (args: unknown[]) => JSON.stringify(args.slice(0, 4));
+const sigOf = (fn: string, args: unknown[]) => JSON.stringify([fn, ...args.slice(0, 4)]);
 
 // calls that write to a database: closing the window meanwhile could leave a half-written database
-const WRITERS = new Set(["adaptApply", "edStadiumSave", "edCitySave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "deleteRows", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
+const WRITERS = new Set(["adaptApply", "importHistory", "edStadiumSave", "edCitySave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "deleteRows", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
 let writing = 0;
 async function runCore(fn: string, args: unknown[]): Promise<unknown> {
-  const isWrite = WRITERS.has(fn) || (fn === "importFile" && args[4] === true);
+  const isWrite = WRITERS.has(fn) || (fn === "importFile" && args[4] === true) || (fn === "importHistoryRows" && args[3] === true) || (fn === "importWorld" && args[4] === true) || (fn === "importOldPeople" && args[4] === true) || (fn === "importOldClubs" && args[2] === true);
   if (isWrite) writing++;
   const t0 = Date.now();
   log(`${fn} start${typeof args[0] === "string" ? " " + args[0] : ""}`);
@@ -171,19 +171,19 @@ async function runCore(fn: string, args: unknown[]): Promise<unknown> {
 }
 async function runCore0(fn: string, args: unknown[]): Promise<unknown> {
   // Apply right after an import preview with identical arguments: ask the worker that still holds the checked plan
-  if (fn === "importFile" && args[4] === true && kept && kept.sig === sigOf(args)) {
+  if ((fn === "importFile" || fn === "importOldPeople") && args[4] === true && kept && kept.sig === sigOf(fn, args)) {
     const k = kept; clearTimeout(k.timer); kept = null;
     const r = await ask(k.w, { fn, args });
     void k.w.terminate();
     return r;
   }
   dropKept();
-  const keep = fn === "importFile" && args[4] === false;
+  const keep = (fn === "importFile" || fn === "importOldPeople") && args[4] === false;
   log(""); // makes sure logPath is set
   const w = new Worker(path.join(__dirname, "worker.js"), { workerData: { fn, args, keep, logPath }, resourceLimits: { maxOldGenerationSizeMb: 6144 } });
   const r = await ask(w, null);
   if (keep && r && r.ok && r.result && r.result.ok && (r.result.rowsToChange || r.result.rowsToCreate)) {
-    kept = { w, sig: sigOf(args), timer: setTimeout(dropKept, 10 * 60 * 1000) };   // free the memory after 10 idle minutes
+    kept = { w, sig: sigOf(fn, args), timer: setTimeout(dropKept, 10 * 60 * 1000) };   // free the memory after 10 idle minutes
     w.on("exit", () => { if (kept && kept.w === w) { clearTimeout(kept.timer); kept = null; } });
   } else void w.terminate();
   return r;

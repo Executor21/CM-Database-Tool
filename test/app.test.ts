@@ -77,3 +77,9 @@ test("7.2: every page of the menu has its tips, every card and field its words i
     for (const c of await call("edValidate", dir, "auto")) for (const [t, need] of [["CHECK_T", true], ["INFO_T", true], ["FIX_T", !!c.fix], ["SIDE_T", !!c.sideEffects]] as [string, boolean][]) if (need) assert.ok(has(table(t), c.id), `${t} of ${c.id}`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("7.5: every history and the referees can be exported and imported from the pages, and writing them holds the window open", () => {
+  for (const k of ["comp_history", "award_history", "career_history", "referees"]) assert.ok(ui.includes(`["${k}", T(`), k);
+  for (const f of ["exportHistory", "importHistoryRows", "previewHistory", "importHistory", "historyFileKind", "exportWorld", "importWorld", "dataFolder"]) assert.ok(ui.includes(`"${f}"`), f);
+  const main = fs.readFileSync(path.join(ROOT, "src/main/main.ts"), "utf8"); assert.match(main, /WRITERS = new Set\(\[.*"importHistory"/); assert.match(main, /fn === "importHistoryRows" && args\[3\] === true/); assert.match(main, /fn === "importWorld" && args\[4\] === true/);
+});

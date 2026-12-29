@@ -35,12 +35,12 @@ export const GUIDE: Record<string, PageGuide> = {
       ["Αποθήκευσε.", "Save."], ["Ξεκίνα νέο παιχνίδι για να ισχύσει.", "Start a new game to see it."]],
   },
   export: {
-    what: ["Βγάζει μια λίστα της βάσης σε Excel, για να αλλάξεις πολλά μαζί.", "Writes a list of the database to Excel, so that you can change many at once."],
+    what: ["Βγάζει μια λίστα σε Excel ή CSV, από την ανοιχτή βάση ή από άλλη (και από CM3 98/99, CM 99/00, CM 00/01).", "Writes a list to Excel or CSV, from the open database or from another one (CM3 98/99, CM 99/00 and CM 00/01 too)."],
     steps: [["Διάλεξε τι θέλεις και πάτα «Εξαγωγή».", "Choose what you want and press “Export”."], ["Άλλαξε τις τιμές στο Excel και σώσε το αρχείο.", "Change the values in Excel and save the file."],
-      ["Μην αλλάξεις τα ονόματα των στηλών και τη στήλη staff_id ή club_id.", "Do not change the column names or the staff_id or club_id column."], ["Φέρε το αρχείο πίσω από την «Εισαγωγή».", "Bring the file back with “Import”."]],
+      ["Μην αλλάξεις τα ονόματα των στηλών και τις στήλες που τελειώνουν σε _id.", "Do not change the column names or the columns that end in _id."], ["Φέρε το αρχείο πίσω από την «Εισαγωγή».", "Bring the file back with “Import”."]],
   },
   import: {
-    what: ["Φέρνει στη βάση ένα αρχείο Excel ή CSV που άλλαξες.", "Brings an Excel or CSV file that you changed into the database."],
+    what: ["Φέρνει στη βάση ένα αρχείο Excel ή CSV που άλλαξες, ή που έβγαλες από παλιότερο παιχνίδι (CM3 98/99, CM 99/00, CM 00/01).", "Brings an Excel or CSV file into the database: one that you changed, or one that you exported from an older game (CM3 98/99, CM 99/00, CM 00/01)."],
     steps: [["Διάλεξε τι έχει το αρχείο.", "Choose what the file contains."], ["Διάλεξε το αρχείο.", "Choose the file."],
       ["Πάτα «Προεπισκόπηση». Δεν γράφει τίποτα.", "Press “Preview”. It writes nothing."], ["Αν όλα είναι σωστά, πάτα «Εφαρμογή αλλαγών».", "If all is right, press “Apply Changes”."]],
   },
