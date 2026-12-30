@@ -3,6 +3,7 @@ interface CM {
   pickFolder(title: string, def?: string): Promise<string | null>;
   pickOpen(title: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>;
   pickSave(title: string, def: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>;
+  cancel(): Promise<void>;
   show(p: string): Promise<void>;
   onDrop(fn: (p: string) => void): void;
   call(fn: string, ...args: unknown[]): Promise<{ ok: boolean; result?: any; error?: string }>;
@@ -117,9 +118,13 @@ const STAGES: Record<string, [string, string]> = {
   apply: ["Εφαρμογή αλλαγών", "Applying changes"], save: ["Αποθήκευση αρχείων βάσης", "Saving database files"],
   verify: ["Επαλήθευση από το δίσκο", "Verifying from disk"], load: ["Φόρτωση βάσης", "Loading the database"], check: ["Έλεγχος βάσης", "Checking the database"],
   collect: ["Προετοιμασία δεδομένων", "Preparing data"], read: ["Ανάγνωση αρχείου", "Reading the file"], plan: ["Έλεγχος γραμμών", "Checking rows"],
+  complete: ["Συμπλήρωση από το CM 01/02", "Completing from CM 01/02"], copy: ["Αντιγραφή αρχείων του παιχνιδιού", "Copying the files of the game"], adapt: ["Προσαρμογή στο CM 01/02", "Adapting to CM 01/02"],
   write: ["Εγγραφή αρχείου", "Writing the file"], roster: ["Ενημέρωση ρόστερ συλλόγων", "Updating club rosters"],
 };
-function busy(on: boolean, text = T("Επεξεργασία…", "Working…")) { $("busy").classList.toggle("hidden", !on); $("busyText").textContent = text; $("barWrap").classList.add("hidden"); $("busyDetail").textContent = ""; }
+function busy(on: boolean, text = T("Επεξεργασία…", "Working…")) { $("busy").classList.toggle("hidden", !on); $("busyText").textContent = text; $("barWrap").classList.add("hidden"); $("busyDetail").textContent = ""; $("busyStop").classList.add("hidden"); }
+/** jobs that can be stopped: a Cancel button under the bar. What they changed goes back to how it was */
+const CANCELS = new Set(["dbSolve", "wholeGame", "dbProblems"]);
+function showStop() { const b = $("busyStop") as HTMLButtonElement; b.textContent = T("Ακύρωση", "Cancel"); b.disabled = false; b.classList.remove("hidden"); b.onclick = () => { b.disabled = true; b.textContent = T("Σταματά…", "Stopping…"); void cm.cancel(); }; }
 function onProgress(p: { stage: string; done: number; total: number }) {
   const s = STAGES[p.stage]; const label = s ? T(s[0], s[1]) : p.stage;
   $("barWrap").classList.remove("hidden");
@@ -134,8 +139,8 @@ function toast(msg: string, action?: { label: string; fn: () => void }) {
   t.classList.remove("hidden"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 9000);
 }
 async function core(fn: string, text: string | null, ...args: unknown[]): Promise<any> {
-  if (text !== null) busy(true, text);
-  try { const r = await cm.call(fn, ...args); if (!r.ok) throw new Error(r.error); return r.result; }
+  if (text !== null) { busy(true, text); if (CANCELS.has(fn)) showStop(); }
+  try { const r = await cm.call(fn, ...args); if (!r.ok) throw new Error(r.error === "CANCELLED" ? T("Ακυρώθηκε. Η βάση είναι όπως ήταν.", "Cancelled. The database is as it was.") : r.error); return r.result; }
   finally { if (text !== null) busy(false); }
 }
 function copyText(text: string) {
@@ -300,7 +305,7 @@ const state = {
   exportDir: "", exportInfo: null as any, exportLk: null as any,   // export from another database without opening it
   hist: { file: "", kind: "" as string, mode: "add", skip: false, correct: false, rep: null as any, plan: null as any, err: "", key: "", done: "" },
   tools: TOOLS_STATE,
-  adapt: { src: "", game: localStorage.getItem("cm.adaptGame") || "", out: "", plan: null as any, off: {} as Record<string, boolean>, full: false, text: true, move: true, exe: localStorage.getItem("cm.adaptExe") || "", hide: true, keepNames: false, playOld: true, offShort: false, place: {} as Record<string, boolean>, lgOff: {} as Record<string, boolean>, glOff: {} as Record<string, boolean>, res: null as any, err: "" },
+  adapt: { oldOf: "", old: 0, whole: null as any, wholeErr: "", wholeOut: "", src: "", game: localStorage.getItem("cm.adaptGame") || "", out: "", plan: null as any, off: {} as Record<string, boolean>, full: false, text: true, move: true, exe: localStorage.getItem("cm.adaptExe") || "", hide: true, keepNames: false, playOld: true, offShort: false, place: {} as Record<string, boolean>, lgOff: {} as Record<string, boolean>, glOff: {} as Record<string, boolean>, res: null as any, err: "" },
   blank: { src: "", dst: "", eraseStaff: true, keepPlayers: false, eraseHistory: false, result: null as any },
 };
 const SETTINGS_KEYS = ["exportKind", "exportFmt", "importKind", "mode", "onlyProblems", "lastDir", "opt"] as const;
@@ -407,7 +412,7 @@ function resetForDb() {
   Object.assign(kitState, { cid: -1, data: null, draft: {}, stadium: "" });
   Object.assign(worldState, { nations: [], comps: { club: [], nation: [] }, cur: null, draft: {}, hist: null, teams: [], errors: [] });
   Object.assign(moreState, { weather: [], list: [], cur: null, draft: {}, hist: null, errors: [] });
-  checkState.res = null; checkState.pick.clear(); checkState.open.clear(); bkState.list = []; bkState.log = [];
+  checkState.res = null; checkState.pick = {}; checkState.ways = {}; checkState.notes = []; checkState.open.clear(); bkState.list = []; bkState.log = [];
   Object.assign(state.tools, { repair: null, backups: null, restore: null, delRes: null, simRes: null, cmpRes: null, keepRes: false, pruneRes: null, tbl: null, tblSel: new Set<string>(), tblMsg: null });
   state.skipRows = null; state.dupTicks = {};
 }
@@ -1207,12 +1212,13 @@ function viewAbout(m: HTMLElement) {
   if (!appVersion) cm.version().then(v => { appVersion = v; if (state.tab === "about") render(); }).catch(() => {});
   m.append(h("h1", {}, T("Σχετικά", "About")), h("div", { class: "card about" },
     h("div", { class: "row aboutrow" }, h("img", { class: "aboutlogo", src: "icon.png", alt: "" }),
-      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "7.2")))),
+      h("div", {}, h("div", { class: "abouttitle" }, "CM Database Tool"), h("div", { class: "d" }, T("Έκδοση ", "Version ") + (appVersion || "7.6")))),
     h("p", {}, T("Εργαλείο για τη βάση δεδομένων του Championship Manager 01/02: επεξεργασία, δημιουργία και διαγραφή παικτών, staff, συλλόγων, εθνών, διοργανώσεων, γηπέδων, βραβείων και δανεισμών· εξαγωγή και εισαγωγή σε Excel/CSV· έλεγχος, σύγκριση και επιδιόρθωση της βάσης. Πριν από κάθε εγγραφή κρατιέται αντίγραφο ασφαλείας και μετά γίνεται επαλήθευση από το δίσκο· κάθε αλλαγή αναιρείται.",
       "A tool for the Championship Manager 01/02 database: edit, create and delete players, staff, clubs, nations, competitions, stadiums, awards and loans; export to and import from Excel/CSV; check, compare and repair the database. A backup is kept before every write and the result is verified from disk afterwards; every change can be undone.")),
     h("p", { class: "d" }, T("Το Championship Manager 01/02 ανήκει στους δικαιούχους του. Χρήση με δική σου ευθύνη· κράτα αντίγραφο της βάσης.", "Championship Manager 01/02 is the property of its respective owners. Use at your own risk; keep a copy of your database.")),
     h("p", {}, T("Ελεύθερο λογισμικό ανοιχτού κώδικα (άδεια MIT): ο καθένας μπορεί να πάρει τον κώδικα. ", "Free and open source software (MIT license): everyone can take the code. "),
       h("a", { href: "#", class: "link", onclick: (ev: Event) => { ev.preventDefault(); void cm.url("https://github.com/Executor21/CM-Database-Tool"); } }, "github.com/Executor21/CM-Database-Tool")),
+    h("p", { class: "d" }, T("Κομμάτια του CM 01-02 Bosman Edition (maxevans60): PolyForm Noncommercial, δεν πωλούνται.", "Parts of CM 01-02 Bosman Edition (maxevans60): PolyForm Noncommercial, not for sale.")),
     h("p", { class: "d" }, "© 2026 Executor21")));
 }
 
@@ -1536,7 +1542,7 @@ function worldPanel(): HTMLElement {
 }
 
 // ================================================================ check database
-const checkState = { res: null as any[] | null, pick: new Set<string>(), open: new Set<string>(), running: false, target: "auto" as "auto" | "original" | "bosman" };
+const checkState = { res: null as any[] | null, ways: {} as Record<string, { ways: string[]; recommended: string }>, auto: 0, needsGame: false, notes: [] as string[], pick: {} as Record<string, string>, open: new Set<string>(), running: false, target: "auto" as "auto" | "original" | "bosman" };
 const CHECK_T: Record<string, [string, string]> = {
   utf8_text: ["Ονόματα σωσμένα ως UTF-8 (το παιχνίδι δείχνει «JoÃ£o»)", "Names saved as UTF-8 (the game shows “JoÃ£o”)"],
   euro_cfg: ["Δεν υπάρχει euro.cfg στον φάκελο της βάσης", "No euro.cfg in the database folder"],
@@ -1726,10 +1732,13 @@ function readyBanner(res: any[]): HTMLElement {
 }
 /** the Database screen's button: check and show the verdict */
 async function readyCheck() { dupState.tab = "check"; go("check"); await runCheck(); }
+/** the findings with their ways out, and the recommended way of each one chosen */
+function takeProblems(r: any) { checkState.res = r.checks; checkState.ways = r.ways; checkState.auto = r.auto; checkState.needsGame = r.needsGame; checkState.pick = Object.fromEntries(Object.entries(r.ways as Record<string, any>).map(([k, v]) => [k, v.recommended])); }
 async function runCheck() {
   checkState.running = true; render();
-  try { checkState.res = await core("edValidate", T("Έλεγχος βάσης…", "Checking the database…"), state.dir, checkState.target); } catch (e: any) { toast(e.message); }
-  checkState.running = false; checkState.pick = new Set(); render();
+  checkState.notes = [];
+  try { takeProblems(await core("dbProblems", T("Έλεγχος βάσης…", "Checking the database…"), state.dir, state.adapt.game || undefined, checkState.target)); } catch (e: any) { toast(e.message); }
+  checkState.running = false; render();
 }
 const dupState = { tab: "check", sub: "exact", groups: null as any[][] | null, move: true, sel: new Set<number>(), last: -1 };
 // a list of groups of people shown side by side, where one is kept and the others are deleted (exact duplicates and similar names)
@@ -1831,21 +1840,48 @@ function explain(text: string): HTMLElement {
   const more = h("button", { class: "linkbtn", onclick: () => { rest.hidden = false; more.remove(); } }, T("περισσότερα…", "more…"));
   return h("div", { class: "small" }, m[0], rest, more);
 }
-/** the button that fixes what is ticked */
-function applyFixes(): HTMLElement {
-  const n = checkState.pick.size;
-  return h("button", { class: "btn primary", disabled: !n, onclick: async () => {
-    if (!(await ask(T(`Να γίνουν ${checkState.pick.size} διορθώσεις; Κρατιέται αντίγραφο ασφαλείας.`, `Apply ${checkState.pick.size} fixes? A backup is kept.`)))) return;
-    try {
-      const r = await core("edValidateFix", T("Διόρθωση και νέος έλεγχος…", "Fixing and checking again…"), state.dir, [...checkState.pick], checkState.target);
-      checkState.res = r.checks; checkState.pick = new Set();
-      logged("check", `Check database fixes: ${Object.entries(r.done).map(([k, v]) => `${k} ${v}`).join(", ")}`, r.backup);
-      toast(T("Έγινε. Αντίγραφο: ", "Done. Backup: ") + r.backup);
-      state.info = await core("dbInfo", null, state.dir);
-      for (const k of ["players", "nonplayers"] as Kind[]) state.list[k].res = null;
-      render();
-    } catch (e: any) { toast(e.message); }
-  } }, n ? T(`Εφαρμογή ${n} διορθώσεων`, `Apply ${n} fixes`) : T("Εφαρμογή διορθώσεων", "Apply fixes"));
+const WAY_T: Record<string, [string, string, string, string]> = {
+  fix: ["Επιδιόρθωση", "Repair", "", ""],
+  complete: ["Συμπλήρωση από το CM 01/02", "Complete From CM 01/02", "Ό,τι λείπει έρχεται από τη βάση του παιχνιδιού που διάλεξες. Οι άνθρωποι και οι σύλλογοι της βάσης μένουν.", "What is missing comes from the database of the game that you chose. The people and clubs of this database stay."],
+  set: ["Μικρή αλλαγή", "Small Change", "Αλλάζει μόνο όσο χρειάζεται για να φύγει το πρόβλημα.", "Changes only as much as it takes to end the problem."],
+  leave: ["Μένει όπως είναι", "Leave As It Is", "Το παιχνίδι ξεκινά και έτσι.", "The game starts with it."],
+  hand: ["Με το χέρι", "By Hand", "Μόνο εσύ ξέρεις τη σωστή τιμή: διόρθωσέ το στις σελίδες της επεξεργασίας.", "Only you know the right value: correct it on the editing pages."],
+};
+const NOTE_T: [RegExp, string][] = [[/^Completed from CM 01\/02: (.*) competitions, (.*) names, (.*) clubs added, (.*) clubs moved$/, "Συμπληρώθηκε από το CM 01/02: $1 διοργανώσεις, $2 ονόματα, $3 νέοι σύλλογοι, $4 σύλλογοι άλλαξαν θέση"],
+  [/^(\d+) nations have a reputation that the game can read$/, "$1 έθνη πήραν φήμη που διαβάζει το παιχνίδι"], [/^(\d+) nations without clubs left Europe: /, "$1 έθνη χωρίς συλλόγους έφυγαν από την Ευρώπη: "], [/^(\d+) clubs left the Conference: /, "$1 σύλλογοι έφυγαν από το Conference: "],
+  [/^(\d+) common names are shorter$/, "$1 common names έγιναν πιο σύντομα"], [/^(\d+) players added for the national teams$/, "$1 παίκτες προστέθηκαν για τις εθνικές"], [/^(\d+) players found no club with room$/, "$1 παίκτες δεν βρήκαν σύλλογο με θέση"],
+  [/^Links corrected/, "Σύνδεσμοι που διορθώθηκαν"], [/^Career history lines removed/, "Γραμμές ιστορικού καριέρας που έφυγαν"], [/^People who are coaches now/, "Άτομα που έγιναν προπονητές"], [/^People who got player data/, "Άτομα που πήραν στοιχεία παίκτη"], [/^Player or staff data added/, "Στοιχεία παίκτη ή staff που προστέθηκαν"],
+  [/^Double places in a squad removed/, "Διπλές θέσεις σε ρόστερ που έφυγαν"], [/^Clubs that got a nation/, "Σύλλογοι που πήραν έθνος"], [/^People who are plain players now/, "Άτομα που έγιναν απλοί παίκτες"], [/^People who left their club/, "Άτομα που έφυγαν από τον σύλλογο"], [/^Dates of birth corrected/, "Ημερομηνίες γέννησης που διορθώθηκαν"],
+  [/^Lines of player_setup\.cfg corrected/, "Γραμμές του player_setup.cfg που διορθώθηκαν"], [/^Loans removed/, "Δανεισμοί που έφυγαν"], [/^Club lists and counters recounted/, "Λίστες και μετρητές που ξαναμετρήθηκαν"], [/^Clubs moved into divisions/, "Σύλλογοι που μπήκαν σε κατηγορίες"], [/^Nations that got their continent back/, "Έθνη που ξαναπήραν την ήπειρό τους"],
+  [/^Headers of euro\.cfg removed/, "Επικεφαλίδες του euro.cfg που έφυγαν"], [/^Winners added to the history/, "Νικητές που μπήκαν στο ιστορικό"], [/^English clubs with a higher reputation/, "Αγγλικοί σύλλογοι με υψηλότερη φήμη"], [/^Young players added for under-21 sides/, "Νέοι παίκτες για τις ομάδες κάτω των 21"], [/^Young players added for reserve sides/, "Νέοι παίκτες για τις δεύτερες ομάδες"],
+  [/^Names repaired/, "Ονόματα που διορθώθηκαν"], [/^Names in player_setup\.cfg repaired/, "Ονόματα στο player_setup.cfg που διορθώθηκαν"], [/^Name groups put together/, "Ομάδες ονομάτων που ενώθηκαν"]];
+const doneText = (n: string) => lang === "el" ? NOTE_T.reduce((t, [r, g]) => t.replace(r, g), n) : n;
+const picksDo = () => Object.values(checkState.pick).some(w => w !== "leave" && w !== "hand");
+const picksRecommended = () => Object.entries(checkState.ways).every(([k, v]) => checkState.pick[k] === v.recommended);
+/** does the way that is chosen for each finding. The recommended ones: what comes up afterwards gets its recommended way too */
+async function solveNow() {
+  const all = picksRecommended();
+  if (!savedFirst()) return;
+  if (!(await ask(all ? T(`Να γίνουν οι προτεινόμενες λύσεις σε ${num(checkState.auto)} ευρήματα; Κρατιέται αντίγραφο και μία Αναίρεση τα γυρίζει όλα πίσω.`, `Do the recommended ways for ${num(checkState.auto)} findings? A backup is kept, and one Undo takes it all back.`)
+    : T("Να γίνει ό,τι διάλεξες; Κρατιέται αντίγραφο και μία Αναίρεση τα γυρίζει όλα πίσω.", "Do what you chose? A backup is kept, and one Undo takes it all back.")))) return;
+  try {
+    const r = await core("dbSolve", T("Διόρθωση και νέος έλεγχος…", "Fixing and checking again…"), state.dir, { picks: checkState.pick, game: state.adapt.game || undefined, target: checkState.target, all });
+    takeProblems(r); checkState.notes = r.notes;
+    logged("check", `Check database: ${r.notes.join("; ")}`.slice(0, 2000), r.backups);
+    toast(T("Έγινε. Η Αναίρεση τα γυρίζει όλα πίσω.", "Done. Undo takes all of it back."));
+    state.info = await core("dbInfo", null, state.dir);
+    for (const k of ["players", "nonplayers"] as Kind[]) state.list[k].res = null;
+  } catch (e: any) { toast(e.message); }
+  render();
+}
+async function pickGameData() { const f = await cm.pickFolder(T("Φάκελος Data του CM0102", "Data folder of CM0102"), state.adapt.game || undefined); if (!f) return false; state.adapt.game = await core("dataFolder", null, f).catch(() => f); localStorage.setItem("cm.adaptGame", state.adapt.game); return true; }
+/** the ways out of one finding, the recommended one marked */
+function waysOf(c: any): HTMLElement | string {
+  const s = checkState.ways[c.id]; if (!s) return "";
+  if (s.ways.length === 1 && s.recommended === "leave") return "";
+  return h("div", { class: "ways" }, ...s.ways.map(w => { const t = WAY_T[w], rec = w === s.recommended;
+    const text = w === "fix" ? (FIX_T[c.id] ? T(FIX_T[c.id][0], FIX_T[c.id][1]) : c.fix) : w === "leave" && c.level === "stop" ? "" : T(t[2], t[3]);
+    return h("label", { class: "way" + (rec ? " rec" : "") }, h("input", { type: "radio", name: "way_" + c.id, checked: checkState.pick[c.id] === w, onchange: () => { checkState.pick[c.id] = w; render(); } }), h("b", {}, T(t[0], t[1])), rec ? h("span", { class: "chip ok" }, T("Προτείνεται", "Recommended")) : "", h("span", { class: "small" }, text)); }));
 }
 function viewCheck(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, T("Έλεγχος βάσης", "Check database")),
@@ -1860,11 +1896,14 @@ function viewCheck(m: HTMLElement) {
   if (!res) { m.append(h("div", { class: "card choose" }, h("div", { class: "big" }, T("Θα ξεκινήσει το παιχνίδι με αυτή τη βάση;", "Will The Game Start With This Database?")),
     h("p", {}, T("Ο έλεγχος κρατά λίγα δευτερόλεπτα και δεν αλλάζει τίποτα.", "The check takes a few seconds and changes nothing.")), h("div", {}, h("button", { class: "btn primary big", onclick: runCheck }, T("Έλεγχος", "Check"))))); return; }
   m.append(readyBanner(res));
-  const canFix = res.filter((c: any) => c.count && c.fix), stopFix = canFix.filter((c: any) => c.level === "stop");
-  if (canFix.length) m.append(h("div", { class: "row fixbar" },
-    stopFix.length ? h("button", { class: "btn", onclick: () => { stopFix.forEach((c: any) => checkState.pick.add(c.id)); render(); } }, T(`Τσέκαρε όσα σταματούν το παιχνίδι (${stopFix.length})`, `Tick those that stop the game (${stopFix.length})`)) : "",
-    checkState.pick.size ? h("button", { class: "btn", onclick: () => { checkState.pick.clear(); render(); } }, T("Κανένα", "None")) : h("span", { class: "small" }, T("Τσέκαρε πιο κάτω ό,τι θέλεις να διορθωθεί. Όσα δεν έχουν κουτάκι δεν διορθώνονται αυτόματα.", "Tick below what you want fixed. Those without a box cannot be fixed automatically.")),
-    h("span", { class: "grow" }), applyFixes()));
+  if (checkState.notes.length) m.append(h("div", { class: "card" }, h("h3", {}, T("Τι έγινε", "What Was Done")), h("ul", {}, ...checkState.notes.map(n => h("li", {}, doneText(n))))));
+  const found = res.filter((c: any) => c.count && c.level !== "info").length, hand = Object.values(checkState.ways).filter(w => w.recommended === "hand").length, same = picksRecommended();
+  if (picksDo() || !same || checkState.auto) m.append(h("div", { class: "row fixbar" },
+    h("span", { class: "small grow" }, checkState.auto ? T(`${num(checkState.auto)} από ${num(found)} ευρήματα διορθώνονται με μία κίνηση, με τις λύσεις που έχουν το «Προτείνεται». Μπορείς να αλλάξεις όποια θέλεις.`, `${num(checkState.auto)} of ${num(found)} findings are repaired in one go with the ways marked Recommended. You can change any of them.`) + (hand ? T(` ${num(hand)} θέλουν εσένα.`, ` ${num(hand)} need you.`) : "") : ""),
+    !same ? h("button", { class: "btn", onclick: () => { for (const [k, v] of Object.entries(checkState.ways)) checkState.pick[k] = v.recommended; render(); } }, T("Ξανά τα προτεινόμενα", "Choose The Recommended Again")) : "",
+    h("button", { class: "btn primary", disabled: !picksDo(), onclick: solveNow }, same ? T("Κάνε όλα τα προτεινόμενα", "Do All Recommended") : T("Κάνε ό,τι διάλεξα", "Do What Is Chosen"))));
+  if (checkState.needsGame) m.append(h("div", { class: "msg warn" }, T("Για κάποια από όσα σταματούν το παιχνίδι υπάρχει λύση, αν διαλέξεις τον φάκελο Data του CM 01/02: ό,τι λείπει έρχεται από εκεί. ", "Some of what stops the game has a way out when you choose the Data folder of CM 01/02: what is missing comes from there. "),
+    h("button", { class: "btn small", onclick: async () => { if (await pickGameData()) await runCheck(); } }, T("Επιλογή φακέλου…", "Choose Folder…"))));
   const RANK: Record<string, number> = { stop: 0, warn: 1, info: 2 };
   const sorted = [...res].sort((a: any, b: any) => (a.count ? 0 : 1) - (b.count ? 0 : 1) || RANK[a.level] - RANK[b.level]);
   const fine: HTMLElement[] = [];
@@ -1874,12 +1913,12 @@ function viewCheck(m: HTMLElement) {
     const put = (x: HTMLElement) => ok ? fine.push(x) : m.append(x);
     put(h("div", { class: "card checkcard" + (ok ? " ok" : " lvlcard-" + c.level) },
       h("div", { class: "row" },
-        c.fix && !ok ? h("input", { type: "checkbox", checked: checkState.pick.has(c.id), onchange: (e: any) => { e.target.checked ? checkState.pick.add(c.id) : checkState.pick.delete(c.id); render(); } }) : h("span", { class: "chk" }, ok ? "✔" : "ℹ"),
+        h("span", { class: "chk" }, ok ? "✔" : "ℹ"),
         h("b", { class: "grow" }, t), ok ? "" : h("span", { class: "chip lvl-" + c.level }, LEVEL_T[c.level] ? T(LEVEL_T[c.level][0], LEVEL_T[c.level][1]) : c.level),
-        h("span", { class: "chip " + (ok ? "ok" : c.fix ? "warn" : "") }, ok ? T("εντάξει", "fine") : num(c.count)),
-        c.fix && !ok ? h("span", { class: "small" }, "→ " + (FIX_T[c.id] ? T(FIX_T[c.id][0], FIX_T[c.id][1]) : c.fix)) : ""),
+        h("span", { class: "chip " + (ok ? "ok" : c.fix ? "warn" : "") }, ok ? T("εντάξει", "fine") : num(c.count))),
       explain((bosmanLoans && lang === "el" ? "Η βάση βρίσκεται σε φάκελο CM 01/02 Bosman Edition, που προσπερνά μόνο του αυτές τις γραμμές, άρα εδώ είναι πληροφορία. Το αρχικό cm0102.exe και οι patched εκδόσεις του θα σταματούσαν. " : "") + (lang === "el" && INFO_T[c.id] ? INFO_T[c.id] : c.info)),
       !ok && c.fix && c.sideEffects ? h("div", { class: "small" }, h("b", {}, T("Παρενέργειες: ", "Side effects: ")), lang === "el" && SIDE_T[c.id] ? SIDE_T[c.id] : c.sideEffects) : "",
+      ok ? "" : waysOf(c),
       findings(c)));
   }
   if (fine.length) m.append(fold("finechecks", T(`Εντάξει: ${fine.length} έλεγχοι`, `Fine: ${fine.length} checks`), ...fine));
@@ -2423,6 +2462,26 @@ function viewBlank(m: HTMLElement) {
 }
 
 // ---------------------------------------------------------------- adapt an older database (CM 98/99, 99/00, 00/01 ...) to the CM0102 exe
+/** the database of CM3 98/99, 99/00 or 00/01 as a whole Data folder for CM 01/02, in one go */
+function wholeCard(a: typeof state.adapt): HTMLElement {
+  const season = `${a.old}-${String((a.old + 1) % 100).padStart(2, "0")}`, r = a.whole;
+  const row = (label: string, val: string, empty: string, pick: () => Promise<unknown>) => h("div", {}, h("div", { class: "small" }, label), h("div", { class: "row wrap" }, h("div", { class: "path" + (val ? "" : " empty") }, val || empty), h("button", { class: "btn", onclick: async () => { await pick(); render(); } }, T("Επιλογή…", "Choose…"))));
+  return h("div", { class: "card" }, h("h3", {}, T(`Ολόκληρο παιχνίδι της σεζόν ${season} για το CM 01/02`, `The Whole ${season} Game For CM 01/02`), " ", h("span", { class: "chip ok" }, T("Προτείνεται", "Recommended"))),
+    h("p", { class: "d" }, T(`Αυτή είναι η αρχική βάση της σεζόν ${season}. Με μία κίνηση γίνεται πλήρης φάκελος Data για το CM 01/02: τα πρωταθλήματα που δεν είχε το παλιό παιχνίδι συμπληρώνονται από το CM 01/02, παίζουν και οι 27 χώρες, και γίνονται οι προτεινόμενες διορθώσεις. Με exe, ένα αντίγραφό του ξεκινά το ${a.old}. Τα αρχικά δεν αλλάζουν.`,
+      `This is the original database of ${season}. In one go it becomes a full Data folder for CM 01/02: the leagues that the older game did not have are filled from CM 01/02, all 27 nations play, and the recommended repairs are done. With an exe, a copy of it starts in ${a.old}. The originals do not change.`)),
+    row(T("Φάκελος Data του CM 01/02", "Data Folder Of CM 01/02"), a.game, T("Δεν έχει επιλεγεί φάκελος", "No folder selected"), async () => { if (await pickGameData()) { a.plan = null; a.res = null; } }),
+    row(T("cm0102.exe 3.9.68 (προαιρετικό)", "cm0102.exe 3.9.68 (Optional)"), a.exe, T("Δεν έχει επιλεγεί exe", "No exe selected"), async () => { const f = await cm.pickOpen(T("Το cm0102.exe", "The cm0102.exe"), [{ name: "EXE", extensions: ["exe"] }]); if (f) { a.exe = f; localStorage.setItem("cm.adaptExe", f); } }),
+    row(T("Νέος ή άδειος φάκελος", "New Or Empty Folder"), a.wholeOut, T("Δεν έχει επιλεγεί φάκελος", "No folder selected"), async () => { const f = await cm.pickFolder(T("Νέος ή άδειος φάκελος", "New or empty folder"), a.wholeOut || undefined); if (f) a.wholeOut = f; }),
+    h("div", { class: "row" }, h("button", { class: "btn primary", disabled: !a.game || !a.wholeOut, onclick: async () => {
+      a.whole = null; a.wholeErr = "";
+      try { a.whole = await core("wholeGame", T("Φτιάχνεται το παιχνίδι…", "Making the game…"), a.src, a.wholeOut, a.game, a.exe || undefined); } catch (e: any) { a.wholeErr = e.message; }
+      render();
+    } }, T("Φτιάξε το", "Make It"))),
+    a.wholeErr ? errBox(a.wholeErr) : "",
+    r ? h("div", { class: "msg ok" }, T(`✔ Έτοιμο: ${num(r.people)} άτομα, ${num(r.clubs)} σύλλογοι. `, `✔ Ready: ${num(r.people)} people, ${num(r.clubs)} clubs. `), h("ul", {}, ...r.notes.map((n: string) => h("li", {}, doneText(n)))), r.left.length ? h("div", {}, T("Θέλουν ματιά: ", "Worth a look: ") + r.left.join("; ")) : "",
+      h("div", { class: "small" }, T("Αντίγραψε τον φάκελο Data (και τον exe) πάνω σε ένα αντίγραφο του CM 01/02 και ξεκίνα νέο παιχνίδι.", "Copy the Data folder (and the exe) over a copy of CM 01/02 and start a new game.")),
+      h("div", { class: "row" }, h("button", { class: "btn", onclick: () => openDb(r.dataDir) }, T("Άνοιγμα αυτής της βάσης", "Open this database")), h("button", { class: "btn", onclick: () => cm.open(a.wholeOut) }, T("Εμφάνιση φακέλου", "Show folder")))) : "");
+}
 function viewAdapt(m: HTMLElement) {
   const a = state.adapt;
   m.append(h("h1", {}, T("Προσαρμογή στο CM0102", "Adapt to CM0102")));
@@ -2432,6 +2491,8 @@ function viewAdapt(m: HTMLElement) {
     h("p", { class: "d" }, T("Δεν χρειάζεται να είναι ανοιχτή στο πρόγραμμα: αρκεί ο φάκελος (δουλεύει και με βάσεις που το πρόγραμμα δεν μπορεί να ανοίξει, π.χ. το αρχικό CM 98/99).", "It does not have to be open in the program: the folder is enough (it also works with databases the program cannot open, e.g. the original CM 98/99).")),
     h("div", { class: "row wrap" }, pathRow(a.src, T("Δεν έχει επιλεγεί φάκελος", "No folder selected")),
       h("button", { class: "btn", onclick: async () => { const f = await cm.pickFolder(T("Φάκελος Data της βάσης", "Data folder of the database"), a.src || undefined); if (f) { a.src = f; a.plan = null; a.res = null; render(); } } }, T("Επιλογή φακέλου…", "Choose Folder…")))));
+  if (a.oldOf !== a.src) { a.oldOf = a.src; a.old = 0; if (a.src) void core("oldGameYear", null, a.src).then(y => { if (a.old !== y) { a.old = y; render(); } }).catch(() => {}); }
+  if (a.old) m.append(wholeCard(a));
   const analyse = async () => {
     a.err = ""; a.res = null; longListReset("adapt");
     try { a.plan = await core("adaptPlan", T("Ανάλυση ονομάτων…", "Analysing the names…"), a.src, a.game || undefined, undefined, a.playOld); } catch (e: any) { a.plan = null; a.err = e.message; }

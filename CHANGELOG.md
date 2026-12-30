@@ -2,6 +2,17 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 7.6
+- **Check Database shows the ways out of every problem, one of them marked Recommended.** Repair, Complete From CM 01/02, Small Change, Leave As It Is, or By Hand.
+  - **Do All Recommended** does them in one go, checks again and also repairs what came up after the first round. **Do What Is Chosen** does your own choices.
+  - All of it is **one step for Undo**. When something fails or you press Cancel, the database goes back to how it was.
+  - **Complete From CM 01/02** brings what the game needs and the database lacks (competitions, states, names, clubs of a league) from the Data folder of CM 01/02 that you choose. It is not offered for databases that are played with an exe of their own, nor for Bosman Edition.
+  - **Small Change** is new for five problems that had no repair: reputation of a nation that the game reads as 0, more than 60 nations in Europe, more than 22 clubs in the Conference, a national team without enough players, common names longer than the game shows.
+- **The whole game of CM3 98/99, CM 99/00 or CM 00/01 for CM 01/02, in one go** (Maintenance > Adapt To CM0102). The leagues that the older game did not have are filled, all 27 nations play, and the recommended repairs are done. With an exe, a copy of it starts in the season of the database. The result goes to a new folder.
+- **Cancel** in the check, the repairs and the whole game.
+- Licences of the parts by others are in NOTICE.md. Our own code stays MIT.
+- Built on cm0102-core 3.2.
+
 ## 7.5
 - **Export and import of histories.** Competition History (winner, runner-up and third of every season, clubs and national teams), Award History and Career History (seasons, clubs, matches and goals of each person), in Excel or CSV.
   - **Add And Change** adds what is missing and changes what is different. An empty cell keeps what is there. **Replace** gives every competition, award or person in the file exactly the rows of the file. The others never change.

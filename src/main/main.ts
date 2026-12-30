@@ -156,7 +156,10 @@ function ask(w: Worker, first: { fn: string; args: unknown[] } | null): Promise<
 const sigOf = (fn: string, args: unknown[]) => JSON.stringify([fn, ...args.slice(0, 4)]);
 
 // calls that write to a database: closing the window meanwhile could leave a half-written database
-const WRITERS = new Set(["adaptApply", "importHistory", "edStadiumSave", "edCitySave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "deleteRows", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
+const WRITERS = new Set(["dbSolve", "wholeGame", "adaptApply", "importHistory", "edStadiumSave", "edCitySave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "deleteRows", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
+// jobs that Cancel can stop: they put back what they changed (dbSolve) or write only to a new folder (wholeGame), and checks that write nothing
+const CANCELS = new Set(["dbSolve", "wholeGame", "dbProblems"]);
+let stopNow: Int32Array | null = null;
 let writing = 0;
 async function runCore(fn: string, args: unknown[]): Promise<unknown> {
   const isWrite = WRITERS.has(fn) || (fn === "importFile" && args[4] === true) || (fn === "importHistoryRows" && args[3] === true) || (fn === "importWorld" && args[4] === true) || (fn === "importOldPeople" && args[4] === true) || (fn === "importOldClubs" && args[2] === true);
@@ -180,8 +183,11 @@ async function runCore0(fn: string, args: unknown[]): Promise<unknown> {
   dropKept();
   const keep = (fn === "importFile" || fn === "importOldPeople") && args[4] === false;
   log(""); // makes sure logPath is set
-  const w = new Worker(path.join(__dirname, "worker.js"), { workerData: { fn, args, keep, logPath }, resourceLimits: { maxOldGenerationSizeMb: 6144 } });
+  const stop = CANCELS.has(fn) ? new SharedArrayBuffer(4) : undefined;
+  if (stop) stopNow = new Int32Array(stop);
+  const w = new Worker(path.join(__dirname, "worker.js"), { workerData: { fn, args, keep, logPath, stop }, resourceLimits: { maxOldGenerationSizeMb: 6144 } });
   const r = await ask(w, null);
+  if (stop) stopNow = null;
   if (keep && r && r.ok && r.result && r.result.ok && (r.result.rowsToChange || r.result.rowsToCreate)) {
     kept = { w, sig: sigOf(fn, args), timer: setTimeout(dropKept, 10 * 60 * 1000) };   // free the memory after 10 idle minutes
     w.on("exit", () => { if (kept && kept.w === w) { clearTimeout(kept.timer); kept = null; } });
@@ -209,6 +215,7 @@ app.whenReady().then(() => {
     return r.canceled ? null : r.filePath;
   });
   ipcMain.handle("core:call", (_e, fn: string, args: unknown[]) => runCore(fn, args));
+  ipcMain.handle("core:cancel", () => { if (stopNow) { log("cancel asked"); Atomics.store(stopNow, 0, 1); } });
   ipcMain.handle("shell:show", (_e, p: string) => { shell.showItemInFolder(p); });
   // opens a folder; falls back to the nearest existing parent (Windows cannot open paths ending with a dot or a space)
   ipcMain.handle("shell:url", async (_e, u: string) => { if (/^https:\/\/github\.com\/Executor21\//.test(String(u))) await shell.openExternal(String(u)); });

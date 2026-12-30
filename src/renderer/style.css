@@ -339,3 +339,10 @@ details.fold[hidden] { display: none; }
 nav button { padding: 5px 9px; } nav .navgroup { margin: 7px 10px 2px; } nav .navgap { height: 4px; } nav button.navfold { margin: 6px 0 0; padding: 4px 10px; } .side { gap: 6px; } .langs { margin-top: 5px; }
 .guide ~ .ed-split .ed-tbl { max-height: calc(100vh - 350px); min-height: 220px; }
 .small .linkbtn { padding: 0 3px; }
+
+/* the ways out of a finding, the recommended one marked */
+.ways { display: grid; gap: 4px; margin: 8px 0 4px; }
+.way { display: flex; gap: 8px; align-items: baseline; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.way.rec { border-color: var(--accent); }
+.way b { white-space: nowrap; }
+.way .small { flex: 1; }

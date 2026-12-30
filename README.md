@@ -1,4 +1,4 @@
-# CM Database Tool 7.5
+# CM Database Tool 7.6
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 
@@ -6,8 +6,11 @@ A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScri
 - **Edit**: players, staff (with career history), clubs, nations, competitions, stadiums, cities, awards, officials, colours, loans and future transfers (player_setup.cfg).
 - **Delete** clubs, stadiums and cities: you first see what uses the record and what changes with it, and every link of the database follows.
 - **Excel**: export and import (XLSX / CSV) of players, staff, clubs, referees and histories (competitions, awards, careers), with preview, automatic repairs and templates. Export also reads the databases of CM3 98/99, CM 99/00 and CM 00/01.
-- **Maintenance**: check database (with a "ready to play" verdict from the game's own rules, a check of every link between the files, and a report as XLSX / CSV), duplicates and similar names, compare two databases, repair, index check, quality report, backups and change log, blank database.
+- **Maintenance**: check database (with a "ready to play" verdict from the game's own rules, a check of every link between the files, and a report as XLSX / CSV), **ways out for every problem with one marked Recommended, one button for all of them and one Undo**, duplicates and similar names, compare two databases, repair, index check, quality report, backups and change log, blank database.
+- **A whole older game**: the original database of CM3 98/99, CM 99/00 or CM 00/01 becomes a full Data folder for CM 01/02 in one go (Maintenance > Adapt To CM0102).
 - Every write: checks first, a backup of the files it changes, atomic replace, verification from disk, and an entry in the change log; "Undo last change" goes back step by step.
+
+Licence: our code is MIT (LICENSE). Parts of others keep their own licence: see NOTICE.md.
 
 Build: `npm ci`, `npm test`, `npm start`. Windows portable exe (one file, no install): `npm run dist` -> `release/CM Database Tool <version> x64.exe`, `npm run dist32` -> `... ia32.exe` (electron-builder; builds on Linux too; scripts/afterPack.js puts the icon and version into the exe with resedit).
 

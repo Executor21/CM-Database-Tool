@@ -1,12 +1,14 @@
 import { parentPort, workerData } from "worker_threads";
 import * as fs from "fs";
-import * as api from "../cm0102-core/db/api";
+import * as api from "../core/api";
 
 async function run(fn: string, args: unknown[]): Promise<void> {
   try {
     const f = (api as any)[fn];
     if (typeof f !== "function") throw new Error("unknown function " + fn);
-    api.setProgressSink(p => parentPort!.postMessage({ progress: p }));
+    // Cancel: the work stops at its next report, and its function puts back what it changed. While files are being written nothing stops it
+    const stop = (workerData as any).stop ? new Int32Array((workerData as any).stop) : null, tell = (p: unknown) => parentPort!.postMessage({ progress: p });
+    api.setProgressSink(p => { tell(p); if (stop && p.stage !== "save" && Atomics.load(stop, 0) === 1) { Atomics.store(stop, 0, 2); api.setProgressSink(tell); throw new Error("CANCELLED"); } });
     // the worker writes its trace lines to the log itself: they reach the file even when the window's process is busy
     const logPath: string = (workerData as any).logPath || "";
     api.setTraceSink(m => {

@@ -52,7 +52,7 @@ export const GUIDE: Record<string, PageGuide> = {
   check: {
     what: ["Λέει αν θα ξεκινήσει το παιχνίδι με αυτή τη βάση, και διορθώνει ό,τι βρει.", "Tells you if the game will start with this database, and fixes what it finds."],
     steps: [["Πάτα «Έλεγχος». Δεν αλλάζει τίποτα.", "Press “Check”. It changes nothing."], ["Δες πρώτα τα κόκκινα: σταματούν το παιχνίδι.", "Look at the red ones first: they stop the game."],
-      ["Τσέκαρε ό,τι θέλεις να διορθωθεί.", "Tick what you want fixed."], ["Πάτα «Εφαρμογή διορθώσεων».", "Press “Apply Fixes”."]],
+      ["Κάθε πρόβλημα δείχνει τις λύσεις του, με μία που «Προτείνεται». Άλλαξε όποια θέλεις.", "Every problem shows its ways out, one of them marked “Recommended”. Change any of them."], ["Πάτα «Κάνε όλα τα προτεινόμενα». Μία Αναίρεση τα γυρίζει όλα πίσω.", "Press “Do All Recommended”. One Undo takes it all back."]],
   },
   dups: {
     what: ["Βρίσκει άτομα που είναι δύο φορές στη βάση.", "Finds people who are in the database twice."],
@@ -76,8 +76,8 @@ export const GUIDE: Record<string, PageGuide> = {
   },
   adapt: {
     what: ["Κάνει μια βάση από παλιότερο παιχνίδι (π.χ. CM 99/00) να παίζει στο CM 01/02. Η βάση σου δεν αλλάζει: φτιάχνονται νέα αρχεία.", "Makes a database of an older game (e.g. CM 99/00) play in CM 01/02. Your database is not changed: new files are made."],
-    steps: [["Διάλεξε την παλιά βάση και τον φάκελο Data του CM 01/02.", "Choose the old database and the Data folder of CM 01/02."], ["Πάτα «Ανάλυση».", "Press “Analyse”."],
-      ["Διάλεξε το cm0102.exe, για να κλείσουν τα πρωταθλήματα που δεν έχει η βάση.", "Choose cm0102.exe, to switch off the leagues that the database does not have."], ["Διάλεξε άδειο φάκελο και πάτα «Δημιουργία αρχείων».", "Choose an empty folder and press “Make The Files”."]],
+    steps: [["Διάλεξε την παλιά βάση και τον φάκελο Data του CM 01/02.", "Choose the old database and the Data folder of CM 01/02."], ["Για την αρχική βάση του CM3 98/99, 99/00 ή 00/01 φτάνει η κάρτα «Ολόκληρο παιχνίδι»: άδειος φάκελος και «Φτιάξε το».", "For the original database of CM3 98/99, 99/00 or 00/01 the card “The Whole Game” is enough: an empty folder and “Make It”."],
+      ["Αλλιώς πάτα «Ανάλυση» και διάλεξε το cm0102.exe, για να κλείσουν τα πρωταθλήματα που δεν έχει η βάση.", "Otherwise press “Analyse” and choose cm0102.exe, to switch off the leagues that the database does not have."], ["Διάλεξε άδειο φάκελο και πάτα «Δημιουργία αρχείων».", "Choose an empty folder and press “Make The Files”."]],
   },
 };
 

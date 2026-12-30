@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("cm", {
   pickOpen: (title: string, filters: { name: string; extensions: string[] }[]) => ipcRenderer.invoke("dialog:open", title, filters),
   pickSave: (title: string, defaultPath: string, filters: { name: string; extensions: string[] }[]) => ipcRenderer.invoke("dialog:save", title, defaultPath, filters),
   call: (fn: string, ...args: unknown[]) => ipcRenderer.invoke("core:call", fn, args),
+  cancel: () => ipcRenderer.invoke("core:cancel"),
   show: (p: string) => ipcRenderer.invoke("shell:show", p),
   url: (u: string) => ipcRenderer.invoke("shell:url", u),
   open: (p: string) => ipcRenderer.invoke("shell:open", p),

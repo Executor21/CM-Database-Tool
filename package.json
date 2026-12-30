@@ -1,6 +1,6 @@
 {
   "name": "cm-database-tool",
-  "version": "7.5.0",
+  "version": "7.6.0",
   "description": "Championship Manager 01/02 database tool: edit players, staff, clubs, nations, competitions and loans; export / import (CSV, XLSX); check, compare and repair the database",
   "main": "dist/main/main.js",
   "scripts": {
@@ -9,7 +9,8 @@
     "start": "npm run build && electron .",
     "dist": "node scripts/build.mjs app && electron-builder --win portable",
     "dist32": "node scripts/build.mjs app && electron-builder --win portable --ia32",
-    "dist:win7": "node scripts/build.mjs app win7 && electron-builder --win portable --x64 --ia32 -c.electronVersion=22.3.27"
+    "dist:win7": "node scripts/build.mjs app win7 && electron-builder --win portable --x64 -c.electronVersion=22.3.27",
+    "dist32:win7": "node scripts/build.mjs app win7 && electron-builder --win portable --ia32 -c.electronVersion=22.3.27"
   },
   "license": "MIT",
   "dependencies": {
