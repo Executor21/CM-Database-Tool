@@ -4,11 +4,13 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { CMError } from "../cm0102-core/db/binary";
-import { adaptApply } from "../cm0102-core/db/adapt";
+import { adaptApply, type AdaptResult } from "../cm0102-core/db/adapt";
 import { dbInfo } from "../cm0102-core/db/api";
+import { CONFIG } from "../cm0102-core/db/config";
 import { Database, readJournal } from "../cm0102-core/db/database";
 import { decodeText, encodeText } from "../cm0102-core/db/text";
 import { addYouth, clubsWithRoom, FILL_TO, staffByNation, NO_VIRTUAL_ABOVE } from "../cm0102-core/db/fixers";
+import { REF_MLS_CLUBS } from "../cm0102-core/db/loaddata";
 import { progress } from "../cm0102-core/db/progress";
 import { edGameTarget, edValidate, edValidateFix } from "../cm0102-core/db/validate";
 import { restoreBackup } from "../cm0102-core/db/tools";
@@ -69,7 +71,7 @@ function complete(dir: string, game: string): string[] {
     const r = adaptApply(dir, path.join(tmp, "out"), {}, { gameData: game, full: true, text: false, moveClubs: true, fillLeagues: true }), db = new Database(r.dataDir); if (db.problems.length) throw new CMError("verification failed: " + db.problems.join("; "));
     const had = new Set(fs.readdirSync(dir).map(f => f.toLowerCase()));
     const n = takeFiles(dir, r.dataDir, fs.readdirSync(r.dataDir).filter(f => DATABASE.test(f) && had.has(f.toLowerCase())));
-    return n ? [`Completed from CM 01/02: ${r.added.comps} competitions, ${r.renamed} names, ${r.fillers} clubs added, ${r.moved} clubs moved`] : [];
+    return n ? [r.added.comps + r.renamed + r.fillers + r.moved ? `Completed from CM 01/02: ${r.added.comps} competitions, ${r.renamed} names, ${r.fillers} clubs added, ${r.moved} clubs moved` : "Completed from CM 01/02"] : [];
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 function smallChanges(dir: string, ids: string[]): string[] {
@@ -136,6 +138,63 @@ const FIXED: { [k: string]: string } = { links: "Links corrected", history: "Car
 const OLD_GAMES: { [game: string]: number } = { "CM3 98/99": 1998, "CM 99/00": 1999, "CM 00/01": 2000 };
 /** the start year of an original CM3 98/99, 99/00 or 00/01 database, else 0 */
 export function oldGameYear(dir: string): number { try { return OLD_GAMES[dbInfo(dir).game ?? ""] ?? 0; } catch { return 0; } }
+const BASE_YEAR = 2001;
+/** the start year of an exe 3.9.68, else 0 */
+function exeYear(file: string): number { try { if (fs.statSync(file).size > 3.2e7) return 0; const b = new Uint8Array(fs.readFileSync(file)); return startyear.isV3968(b) ? startyear.currentYear(b) : 0; } catch { return 0; } }
+const exesBeside = (dir: string): number[] => { const top = path.dirname(path.resolve(dir)); return fs.readdirSync(top).filter(n => /\.exe$/i.test(n)).map(f => exeYear(path.join(top, f))); };
+/** The season that a database of before 2001 begins in: its dates are those of that year already. By the game around it, by its own exe, else by the last year
+ *  that has the winners of a whole season. 2001: no older season */
+export function sourceYear(dir: string): number {
+  const own = oldGameYear(dir); if (own) return own;
+  const fits = (y: number) => y >= 1950 && y < BASE_YEAR, exe = exesBeside(dir).find(fits); if (exe) return exe;
+  const p = path.join(dir, "club_comp_history.dat"); if (!fs.existsSync(p)) return BASE_YEAR;
+  const b = fs.readFileSync(p), n = new Map<number, number>(); for (let i = 0; i + 26 <= b.length; i += 26) { const y = b.readInt16LE(i + 8); n.set(y, (n.get(y) ?? 0) + 1); }
+  const last = [...n.keys()].sort((x, y) => y - x).find(y => n.get(y)! >= 20 && n.get(y)! >= (n.get(y - 1) ?? 0) / 2) ?? BASE_YEAR;
+  // an update for 2001 can have few winners of 2001 (October 2023, April 2024): people who played in the season 2000/01 say that it starts after it
+  if (last === BASE_YEAR - 1) { const f = path.join(dir, "staff_history.dat"), h = fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(0); let played = 0; for (let i = 0; i + 17 <= h.length; i += 17) if (h.readInt16LE(i + 8) === last) played++; if (played > 5000) return BASE_YEAR; }
+  return fits(last) ? last : BASE_YEAR;
+}
+/** The Saturn patches: their exe moves the dates while the game loads, so the people have the dates of 2001 but the winners the real years. The plain exe
+ *  moves nothing: how many years the winners have to go */
+export function winnersBy(dir: string): number {
+  const p = path.join(dir, "club_comp_history.dat"); if (!fs.existsSync(p) || path.basename(path.resolve(dir)).toLowerCase() !== "data") return 0;
+  const b = fs.readFileSync(p); let late = 0; for (let i = 0; i + 26 <= b.length; i += 26) { const y = b.readInt16LE(i + 8); if (y > BASE_YEAR + 1 && y < 2200) late++; } if (late < 100) return 0;
+  const y = exesBeside(dir).find(x => x > BASE_YEAR); return y ? BASE_YEAR - y : 0;
+}
+/** CM 65-66, 70-71 and 94-95 have nobody in the twelve MLS clubs, and a new game with the United States stops: the All-Stars want 30 players of them
+ *  (usa_mls_all_stars..cpp 476). Then clubs with fewer than eleven get made-up ones. Two clubs without players among full ones do no harm */
+function mlsPlayers(dir: string): string[] {
+  const db = new Database(dir), us = db.nations.indexOf("United States"), mls = db.comps.indexOf("American Major League"), names = new Set(REF_MLS_CLUBS.map(n => n.toLowerCase())), specs: { nation: number; club: number; count: number }[] = []; let all = 0; if (us < 0) return [];
+  for (let c = 0; c < db.nDom; c++) if (names.has(db.clubNames[c].trim().toLowerCase()) || (mls >= 0 && db.cbuf.readInt32LE(c * CLUB + S.C_DIV) === mls)) { let n = 0; for (let j = 0; j < 50; j++) if (db.cbuf.readInt32LE(c * CLUB + 215 + 4 * j) >= 0) n++; all += n; if (n < 11) specs.push({ nation: us, club: c, count: 18 - n }); }
+  if (!specs.length || all >= 120) return []; const k = addYouth(db, specs, 7).length; db.save(false); return [`${k} made-up players for ${specs.length} clubs of the American Major League`];
+}
+/** the checks judge ages, loans and careers by the year in which the game starts */
+function inYear<R>(year: number, fn: () => R): R { const c = CONFIG as { startYear: number }, was = c.startYear; c.startYear = year; try { return fn(); } finally { c.startYear = was; } }
+
+type AdaptOpts = NonNullable<Parameters<typeof adaptApply>[3]>;
+export interface AdaptSolved extends AdaptResult { /** the problems that stopped the game and are gone */ repaired: { id: string; title: string; count: number }[]; /** what was done for it */ notes: string[]; /** what still stops the game */ left: { id: string; title: string; count: number }[]; /** the season of the database: another one than 2001 needs an exe with that start year */ year: number; /** some repairs take what is missing from the Data folder of CM 01/02 */ needsGame: boolean }
+/** Adapt, and after it every problem that stops the game is solved in the recommended way. full false: only the files that differ from the source stay in the result */
+export function adaptSolve(src: string, out: string, choices: Record<string, boolean>, opts: AdaptOpts = {}): AdaptSolved {
+  const top = path.resolve(out), had = fs.existsSync(top); if (had && fs.readdirSync(top).length) throw new CMError(`${out} is not empty: choose a new or empty folder`);
+  const year = sourceYear(src);
+  try {
+    progress("adapt", 0, 0, true);
+    const r = adaptApply(src, out, choices, { ...opts, full: true, winnersBy: winnersBy(src), startYear: year < BASE_YEAR ? year : undefined }), dir = r.dataDir;
+    // the game's own database gives what is missing, unless this one keeps names or places of its own
+    const game = opts.gameData && !opts.keepNames && !opts.places?.length && gameOk(dir, opts.gameData) ? opts.gameData : undefined, notes: string[] = [];
+    const { found, left } = inYear(year, () => {
+      notes.push(...mlsPlayers(dir)); const p = dbProblems(dir, game, "original"), stops = (l: Check[]) => l.filter(c => c.count && c.level === "stop").map(c => ({ id: c.id, title: c.title, count: c.count }));
+      const s = dbSolve(dir, { picks: Object.fromEntries(Object.entries(p.ways).map(([id, w]) => [id, w.recommended])), game, target: "original", all: true }); notes.push(...s.notes); return { found: stops(p.checks), left: stops(s.checks) };
+    });
+    fs.rmSync(path.join(dir, BACKUPS), { recursive: true, force: true });
+    const db = new Database(dir); if (db.problems.length) throw new CMError("verification failed: " + db.problems.join("; "));
+    if (!opts.full) for (const f of fs.readdirSync(dir)) { const a = path.join(dir, f), b = path.join(src, f); if (fs.existsSync(b) && fs.statSync(a).size === fs.statSync(b).size && fs.readFileSync(a).equals(fs.readFileSync(b))) fs.rmSync(a); }
+    const size = (f: string) => fs.statSync(f).size, written = [...fs.readdirSync(dir).map(f => ({ file: f, bytes: size(path.join(dir, f)) })), ...(r.exe && fs.existsSync(path.join(r.outDir, r.exe.file)) ? [{ file: r.exe.file, bytes: size(path.join(r.outDir, r.exe.file)) }] : [])];
+    const repaired = found.filter(c => !left.some(x => x.id === c.id)), more = ["", "REPAIRED so that the game starts:", ...(repaired.length || notes.length ? [...repaired.map(c => `${c.title} (${c.count})`), ...notes] : ["nothing was needed"]), "", left.length ? "STILL STOPS THE GAME: " + left.map(c => c.title).join("; ") : "Nothing that the check knows stops the game."];
+    r.report.push(...more); fs.appendFileSync(path.join(r.outDir, "adapt report.txt"), more.join("\n") + "\n");
+    return { ...r, written, repaired, notes, left, year, needsGame: left.length > 0 && !game };
+  } catch (e) { if (had) for (const f of fs.readdirSync(top)) fs.rmSync(path.join(top, f), { recursive: true, force: true }); else fs.rmSync(top, { recursive: true, force: true }); throw e; }
+}
 /** A whole Data folder for CM 01/02 from the database of an older game: the leagues that the older game did not play are filled, the files that are not
  *  the database (texts, pictures, match files) are those of CM 01/02, and the check does its recommended repairs. exe: a copy of it starts in the season of the database. */
 export function wholeGame(src: string, out: string, game: string, exe?: string): { dataDir: string; exe: string; year: number; notes: string[]; left: string[]; people: number; clubs: number } {
@@ -147,13 +206,13 @@ export function wholeGame(src: string, out: string, game: string, exe?: string):
   try {
     let exeBytes: Uint8Array | null = null;
     if (exe) { const b = fs.readFileSync(exe); if (!startyear.isV3968(b)) throw new CMError("the exe is not cm0102.exe 3.9.68"); if (startyear.currentYear(b) !== 2001) throw new CMError("the exe does not start in 2001: choose the exe of the plain game"); exeBytes = startyear.setStartYear(b, year, { titles: true }).bytes; }
-    const r = adaptApply(src, path.join(tmp, "out"), {}, { gameData: game, full: true, text: false, moveClubs: true, fillLeagues: true });
+    const r = adaptApply(src, path.join(tmp, "out"), {}, { gameData: game, full: true, text: false, moveClubs: true, fillLeagues: true, startYear: year });
     const files = fs.readdirSync(game).filter(f => fs.statSync(path.join(game, f)).isFile() && !/^CM Start Year\.json$|\.(tmp|bak)$/i.test(f)); fs.mkdirSync(data, { recursive: true });
     files.forEach((f, i) => { progress("copy", i, files.length, i === 0); fs.copyFileSync(path.join(game, f), path.join(data, f)); fs.chmodSync(path.join(data, f), 0o666); });
     const here = new Map(files.map(f => [f.toLowerCase(), f] as [string, string]));
     for (const f of fs.readdirSync(r.dataDir)) if (DATABASE.test(f)) { const to = path.join(data, here.get(f.toLowerCase()) ?? f); fs.copyFileSync(path.join(r.dataDir, f), to); fs.chmodSync(to, 0o666); }
     if (!fs.readdirSync(r.dataDir).some(f => /^player_setup\.cfg$/i.test(f)) && here.has("player_setup.cfg")) fs.writeFileSync(path.join(data, here.get("player_setup.cfg")!), "");   // the loans of 2001 name other people
-    const p = dbProblems(data, game, "original"), s = dbSolve(data, { picks: Object.fromEntries(Object.entries(p.ways).map(([id, w]) => [id, w.recommended])), game, target: "original", all: true });
+    const s = inYear(year, () => { const made = mlsPlayers(data), p = dbProblems(data, game, "original"), x = dbSolve(data, { picks: Object.fromEntries(Object.entries(p.ways).map(([id, w]) => [id, w.recommended])), game, target: "original", all: true }); x.notes.unshift(...made); return x; });
     fs.rmSync(path.join(data, BACKUPS), { recursive: true, force: true });
     const db = new Database(data); let file = ""; if (exeBytes) { file = path.join(top, "cm0102.exe"); fs.writeFileSync(file, exeBytes); }
     return { dataDir: data, exe: file, year, notes: s.notes, left: s.checks.filter(c => c.count && c.level === "stop").map(c => c.title), people: db.nStaff, clubs: db.nDom };

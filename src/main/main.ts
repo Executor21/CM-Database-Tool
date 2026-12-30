@@ -156,9 +156,9 @@ function ask(w: Worker, first: { fn: string; args: unknown[] } | null): Promise<
 const sigOf = (fn: string, args: unknown[]) => JSON.stringify([fn, ...args.slice(0, 4)]);
 
 // calls that write to a database: closing the window meanwhile could leave a half-written database
-const WRITERS = new Set(["dbSolve", "wholeGame", "adaptApply", "importHistory", "edStadiumSave", "edCitySave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "deleteRows", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
-// jobs that Cancel can stop: they put back what they changed (dbSolve) or write only to a new folder (wholeGame), and checks that write nothing
-const CANCELS = new Set(["dbSolve", "wholeGame", "dbProblems"]);
+const WRITERS = new Set(["dbSolve", "wholeGame", "adaptSolve", "adaptApply", "importHistory", "edStadiumSave", "edCitySave", "edAwardSave", "edOfficialSave", "edColourSave", "edClubExtrasSave", "edClubSetStadium", "edMerge", "edMergeMany", "edSetupSave", "edUndo", "edHistoryDelete", "edLogAdd", "edSave", "edDelete", "deleteRows", "edBulk", "edClubSave", "edClubSwapDivision", "edNationSave", "edCompSave", "edValidateFix", "edRepairNameIndex", "edConvert", "applyCompare", "mergeTable", "deletePeople", "repairDb", "restoreBackup", "createBlank", "pruneBackups"]);
+// jobs that Cancel can stop: they put back what they changed (dbSolve) or write only to a new folder (wholeGame, adaptSolve), and checks that write nothing
+const CANCELS = new Set(["dbSolve", "wholeGame", "adaptSolve", "dbProblems"]);
 let stopNow: Int32Array | null = null;
 let writing = 0;
 async function runCore(fn: string, args: unknown[]): Promise<unknown> {

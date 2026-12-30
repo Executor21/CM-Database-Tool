@@ -2,6 +2,22 @@
 
 Older versions are listed down to CM Database Editor 1.0.1.
 
+## 7.7
+- **Adapt To CM0102, Saturn v4 to v9:** the Confederations Cup is played by national teams again. The exe of these patches looks for "Northern Irish Group C" in its place, and Adapt gave the name to that club competition: the game stopped at `fifa_confed..cpp 881`, or Competitions, International showed the groups of a club league. **Databases made from Saturn v4 to v9 with 7.6 or before have to be adapted again.**
+- **Adapt To CM0102 repairs what stops the game,** in the recommended way: headers of euro.cfg, the MLS clubs, the size of the Conference, loans and the rest that Check Database finds. Before, the files could hang the game at "Initialising Game Data". The page says what was repaired and what is left. Choose the Data folder of CM 01/02 in step 2: what is missing comes from there.
+- **The whole Data folder** is written unless you choose otherwise. Put it in the place of the Data folder in a copy of the game. Do not mix the files of two databases.
+- **Cancel** works in this too, and the result folder stays as it was.
+- More databases adapt correctly:
+  - Saturn v1 to v9: the Netherlands stay one nation, called Holland, with their clubs. The winners go to the dates of the people (2001), not to the real years. Saturn v5 to v9: the Asian Games have their own winners, not those of the CONCACAF Gold Cup.
+  - Saturn v1: its NIFL Championship 1 is the First Division of Northern Ireland.
+  - Saturn v3 and v4: the winners that Adapt adds were written one byte too late.
+  - CM 77-78: the American league has more clubs than the game takes. The rest go to the American A-League.
+  - CM 65-66, 70-71, 77-78 and 84-85: the Confederations Cup and the French League Cup have what the game needs.
+  - CM 65-66, 70-71 and 94-95: the clubs of the American league get made-up players, because the game needs them for the All-Stars.
+  - Older seasons: winners later than the season are taken out, and made-up young players are 16 to 20 years old in the season of the game. The page tells you when the exe needs another start year.
+- **Excel:** nations, club competitions, international competitions, cities and stadiums go out with every field and come in again, as referees do. New cities and stadiums can be added.
+- Built on cm0102-core 3.4.
+
 ## 7.6
 - **Check Database shows the ways out of every problem, one of them marked Recommended.** Repair, Complete From CM 01/02, Small Change, Leave As It Is, or By Hand.
   - **Do All Recommended** does them in one go, checks again and also repairs what came up after the first round. **Do What Is Chosen** does your own choices.
