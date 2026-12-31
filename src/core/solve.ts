@@ -16,7 +16,7 @@ import { edGameTarget, edValidate, edValidateFix } from "../cm0102-core/db/valid
 import { restoreBackup } from "../cm0102-core/db/tools";
 import * as S from "../cm0102-core/db/schema";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const startyear = require("../cm0102-core/exe/core/startyear");
+const startyear = require("../cm0102-core/exe/core/startyear"), realyear = require("./realyear");
 
 const CLUB = S.CLUB_SIZE, NATION = S.NATION_SIZE, N_CONT = 113, N_REP = 142, BACKUPS = "cm0102db_backup";
 type Target = "auto" | "original" | "bosman";
@@ -171,12 +171,30 @@ function mlsPlayers(dir: string): string[] {
 /** the checks judge ages, loans and careers by the year in which the game starts */
 function inYear<R>(year: number, fn: () => R): R { const c = CONFIG as { startYear: number }, was = c.startYear; c.startYear = year; try { return fn(); } finally { c.startYear = was; } }
 
+/** The year in which the game of an open database starts, when that is later than 2001: the checks count loans, careers and ages from it, so the good lines of a
+ *  database of 2020 are not taken for wrong. CM Database Builder writes the year down; else the exe of the game says it (one with date-shift code moves the
+ *  dates itself, so its database has those of 2001), or the note of CM Start Year. Everything else is 2001, as before */
+export function startYearOf(dir: string): number {
+  const read = (f: string): any => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")); } catch { return null; } }, later = (y: unknown): number => (Number.isInteger(y) && (y as number) > BASE_YEAR && (y as number) <= startyear.MAX_YEAR ? y as number : 0);
+  const made = read("builder_names.json")?.patches, own = Array.isArray(made) ? made.find((p: any) => p?.year) : null; if (own) return later(own.year) || BASE_YEAR;
+  const top = path.dirname(path.resolve(dir)); let exes: string[] = []; try { if (path.basename(path.resolve(dir)).toLowerCase() === "data") exes = fs.readdirSync(top).filter(n => /\.exe$/i.test(n)); } catch { /* no folder above */ }
+  const said = (exes.some(n => /^cm0102\.exe$/i.test(n)) ? exes.filter(n => /^cm0102\.exe$/i.test(n)) : exes).map(n => { try { const f = path.join(top, n); if (fs.statSync(f).size > 3.2e7) return 0; const b = new Uint8Array(fs.readFileSync(f)); return startyear.isV3968(b) ? (startyear.hasDateShift(b).any ? BASE_YEAR : startyear.currentYear(b) as number) : 0; } catch { return 0; } }).filter(Boolean);
+  if (said.length) return new Set(said).size === 1 ? later(said[0]) || BASE_YEAR : BASE_YEAR;
+  return later(read("CM Start Year.json")?.dataYear) || BASE_YEAR;
+}
+/** work that makes another database, with a year of its own */
+const OWN_YEAR = /^(adapt|wholeGame|createBlank)/;
+/** before every call of the window: the year that the checks count from */
+export function useStartYear(fn: string, dir: unknown): void { (CONFIG as { startYear: number }).startYear = typeof dir === "string" && !OWN_YEAR.test(fn) && fs.existsSync(path.join(dir, "index.dat")) ? startYearOf(dir) : BASE_YEAR; }
+/** the season of an update of the community whose dates were moved back to 2001 (Nick, Tapani, Saturn), else 0: see realyear.js */
+export function updateSeason(dir: string): number { const own = realyear.knownSeason(dir) as number, by = own ? 0 : realyear.birthShift(dir).by as number | null, y = own || (by ? BASE_YEAR + by : 0); return y > BASE_YEAR && y <= startyear.MAX_YEAR ? y : 0; }
+
 type AdaptOpts = NonNullable<Parameters<typeof adaptApply>[3]>;
-export interface AdaptSolved extends AdaptResult { /** the problems that stopped the game and are gone */ repaired: { id: string; title: string; count: number }[]; /** what was done for it */ notes: string[]; /** what still stops the game */ left: { id: string; title: string; count: number }[]; /** the season of the database: another one than 2001 needs an exe with that start year */ year: number; /** some repairs take what is missing from the Data folder of CM 01/02 */ needsGame: boolean }
+export interface AdaptSolved extends AdaptResult { /** the problems that stopped the game and are gone */ repaired: { id: string; title: string; count: number }[]; /** what was done for it */ notes: string[]; /** what still stops the game */ left: { id: string; title: string; count: number }[]; /** the season of the database: another one than 2001 needs an exe with that start year */ year: number; /** an update of a later season with the dates of 2001: that season, else 0 */ season: number; /** some repairs take what is missing from the Data folder of CM 01/02 */ needsGame: boolean }
 /** Adapt, and after it every problem that stops the game is solved in the recommended way. full false: only the files that differ from the source stay in the result */
 export function adaptSolve(src: string, out: string, choices: Record<string, boolean>, opts: AdaptOpts = {}): AdaptSolved {
   const top = path.resolve(out), had = fs.existsSync(top); if (had && fs.readdirSync(top).length) throw new CMError(`${out} is not empty: choose a new or empty folder`);
-  const year = sourceYear(src);
+  const year = sourceYear(src), season = year === BASE_YEAR ? updateSeason(src) : 0;
   try {
     progress("adapt", 0, 0, true);
     const r = adaptApply(src, out, choices, { ...opts, full: true, winnersBy: winnersBy(src), startYear: year < BASE_YEAR ? year : undefined }), dir = r.dataDir;
@@ -190,9 +208,9 @@ export function adaptSolve(src: string, out: string, choices: Record<string, boo
     const db = new Database(dir); if (db.problems.length) throw new CMError("verification failed: " + db.problems.join("; "));
     if (!opts.full) for (const f of fs.readdirSync(dir)) { const a = path.join(dir, f), b = path.join(src, f); if (fs.existsSync(b) && fs.statSync(a).size === fs.statSync(b).size && fs.readFileSync(a).equals(fs.readFileSync(b))) fs.rmSync(a); }
     const size = (f: string) => fs.statSync(f).size, written = [...fs.readdirSync(dir).map(f => ({ file: f, bytes: size(path.join(dir, f)) })), ...(r.exe && fs.existsSync(path.join(r.outDir, r.exe.file)) ? [{ file: r.exe.file, bytes: size(path.join(r.outDir, r.exe.file)) }] : [])];
-    const repaired = found.filter(c => !left.some(x => x.id === c.id)), more = ["", "REPAIRED so that the game starts:", ...(repaired.length || notes.length ? [...repaired.map(c => `${c.title} (${c.count})`), ...notes] : ["nothing was needed"]), "", left.length ? "STILL STOPS THE GAME: " + left.map(c => c.title).join("; ") : "Nothing that the check knows stops the game."];
+    const repaired = found.filter(c => !left.some(x => x.id === c.id)), more = ["", "REPAIRED so that the game starts:", ...(repaired.length || notes.length ? [...repaired.map(c => `${c.title} (${c.count})`), ...notes] : ["nothing was needed"]), "", left.length ? "STILL STOPS THE GAME: " + left.map(c => c.title).join("; ") : "Nothing that the check knows stops the game.", ...(season ? ["", `This database is an update for the season ${season}/${String((season + 1) % 100).padStart(2, "0")}, with the dates of 2001. CM Start Year can start the game in ${season}, with everybody as old as he is.`] : [])];
     r.report.push(...more); fs.appendFileSync(path.join(r.outDir, "adapt report.txt"), more.join("\n") + "\n");
-    return { ...r, written, repaired, notes, left, year, needsGame: left.length > 0 && !game };
+    return { ...r, written, repaired, notes, left, year, season, needsGame: left.length > 0 && !game };
   } catch (e) { if (had) for (const f of fs.readdirSync(top)) fs.rmSync(path.join(top, f), { recursive: true, force: true }); else fs.rmSync(top, { recursive: true, force: true }); throw e; }
 }
 /** A whole Data folder for CM 01/02 from the database of an older game: the leagues that the older game did not play are filled, the files that are not

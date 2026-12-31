@@ -6,6 +6,7 @@ The code of CM Database Tool is by Executor21, under the MIT licence (see LICENS
   Required Notice: Copyright (c) 2026 Max Evans (https://github.com/maxevans60/cm0102-bosman-edition)
 - **Big On-Off Switch** by John Locke (JLCollection), GPL-3.0: the addresses and names of the competition switches.
 - **CM0102 Rust** by Lucas Pacheco and contributors, MIT: a source for what the code of the game reads.
+- **Winners up to 2001 and top scorers** that Import History adds (src/core/winners2001.json): from Wikipedia and its contributors ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)) and RSSSF (rsssf.org).
 - **ExcelJS**, **unzipper**, MIT: Excel files. Licences in their own packages.
 
 ## Parts without a licence, by their authors

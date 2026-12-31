@@ -16,6 +16,7 @@ async function run(fn: string, args: unknown[]): Promise<void> {
       const d = new Date(), z = (n: number, w = 2) => String(n).padStart(w, "0");
       try { fs.appendFileSync(logPath, `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}.${z(d.getMilliseconds(), 3)}   [worker] ${m}\r\n`); } catch { /* ignore */ }
     });
+    api.useStartYear(fn, args[0]);
     const result = await f(...args);
     parentPort!.postMessage({ ok: true, result });
   } catch (e: any) {

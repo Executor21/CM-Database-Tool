@@ -436,8 +436,8 @@ async function doUndo() {
 }
 
 // ---------------------------------------------------------------- loans and future transfers (player_setup.cfg)
-const loansState = { data: null as any, onlyBad: false, onlyStop: false, sel: new Set<number>(), edit: null as any, errors: [] as string[], now: null as any };
-async function loansLoad() { try { loansState.data = await core("edSetupList", T("Ανάγνωση player_setup.cfg…", "Reading player_setup.cfg…"), state.dir); } catch (e: any) { toast(e.message); } render(); }
+const loansState = { data: null as any, onlyBad: false, onlyStop: false, sel: new Set<number>(), edit: null as any, errors: [] as string[], now: null as any, year: 2001 };
+async function loansLoad() { try { loansState.year = await core("startYearOf", null, state.dir); loansState.data = await core("edSetupList", T("Ανάγνωση player_setup.cfg…", "Reading player_setup.cfg…"), state.dir); } catch (e: any) { toast(e.message); } render(); }
 const idOf = (label: string) => { const m = /\(id (\d+)\)\s*$/.exec(label); return m ? Number(m[1]) : NaN; };
 function viewLoans(m: HTMLElement) {
   m.append(h("div", { class: "row ed-head" }, h("h1", { class: "grow" }, T("Δανεισμοί & μεταγραφές", "Loans & transfers"))));
@@ -449,9 +449,9 @@ function viewLoans(m: HTMLElement) {
   const bad = items.filter(i => i.problems.length), stops = items.filter(i => i.problems.some((p: any) => p.level === "stop"));
   const shown = loansState.onlyStop ? stops : loansState.onlyBad ? bad : items;
   m.append(h("div", { class: "row" },
-    h("button", { class: "btn primary", title: T("Αλλάζει σύλλογο από την αρχή του παιχνιδιού", "Changes club from the start of the game"), onclick: () => { loansState.now ??= { person: "", club: "", end: "30/06/2004", open: false }; loansState.now.open = true; loansState.edit = null; render(); } }, T("⇄ Μεταγραφή τώρα", "⇄ Transfer now")),
-    h("button", { class: "btn", onclick: () => { if (loansState.now) loansState.now.open = false; loansState.edit = { line: null, kind: "loan", person: "", to: "", start: "01/07/2001", end: "30/06/2002" }; loansState.errors = []; render(); } }, T("+ Δανεισμός", "+ Loan")),
-    h("button", { class: "btn", onclick: () => { if (loansState.now) loansState.now.open = false; loansState.edit = { line: null, kind: "future", person: "", to: "", start: "01/01/2002", fee: "-1", wages: "-1", years: "3" }; loansState.errors = []; render(); } }, T("+ Μελλοντική μεταγραφή", "+ Future transfer")),
+    h("button", { class: "btn primary", title: T("Αλλάζει σύλλογο από την αρχή του παιχνιδιού", "Changes club from the start of the game"), onclick: () => { loansState.now ??= { person: "", club: "", end: `30/06/${loansState.year + 3}`, open: false }; loansState.now.open = true; loansState.edit = null; render(); } }, T("⇄ Μεταγραφή τώρα", "⇄ Transfer now")),
+    h("button", { class: "btn", onclick: () => { if (loansState.now) loansState.now.open = false; loansState.edit = { line: null, kind: "loan", person: "", to: "", start: `01/07/${loansState.year}`, end: `30/06/${loansState.year + 1}` }; loansState.errors = []; render(); } }, T("+ Δανεισμός", "+ Loan")),
+    h("button", { class: "btn", onclick: () => { if (loansState.now) loansState.now.open = false; loansState.edit = { line: null, kind: "future", person: "", to: "", start: `01/01/${loansState.year + 1}`, fee: "-1", wages: "-1", years: "3" }; loansState.errors = []; render(); } }, T("+ Μελλοντική μεταγραφή", "+ Future transfer")),
     h("span", { class: "grow" }),
     h("label", { class: "small" }, h("input", { type: "checkbox", checked: loansState.onlyBad, onchange: (e: any) => { loansState.onlyBad = e.target.checked; render(); } }), T(` μόνο με πρόβλημα (${bad.length})`, ` only with a problem (${bad.length})`)),
     h("label", { class: "small" }, h("input", { type: "checkbox", checked: loansState.onlyStop, onchange: (e: any) => { loansState.onlyStop = e.target.checked; render(); } }), T(` μόνο όσες σταματούν το παιχνίδι (${stops.length})`, ` only those that stop the game (${stops.length})`)),
@@ -508,9 +508,9 @@ function setupForm(): HTMLElement {
       ...(loan ? [fld("end", T("Έως (ΗΗ/ΜΜ/ΕΕΕΕ)", "Until (DD/MM/YYYY)"), "DD/MM/YYYY")]
         : [fld("fee", T("Τίμημα £ (-1 = το αποφασίζει το παιχνίδι)", "Fee £ (-1 = the game decides)")), fld("wages", T("Μισθός £/εβδ. (-1 = παιχνίδι)", "Wages £/week (-1 = game)")), fld("years", T("Χρόνια συμβολαίου (1–10)", "Contract years (1–10)"))])),
     h("div", { class: "small" }, loan
-      ? T("Το παιχνίδι υπογράφει τον δανεισμό μόνο αν η ημερομηνία έναρξης του νέου παιχνιδιού (14/07/2001) είναι μέσα στο διάστημα. Χρονιές 1980–2010. Ο σημερινός σύλλογος του παίκτη γράφεται αυτόματα, για να βρει το παιχνίδι τον σωστό.",
-        "The game signs the loan only if the start day of a new game (14/07/2001) is inside the period. Years 1980–2010. The player's current club is written automatically so the game finds the right person.")
-      : T("Η μεταγραφή γίνεται μέσα στο παιχνίδι την ημερομηνία που βάζεις (μετά τις 14/07/2001, έως το 2010).", "The transfer happens in the game on the date you give (after 14/07/2001, up to 2010).")),
+      ? T(`Το παιχνίδι υπογράφει τον δανεισμό μόνο αν η ημερομηνία έναρξης του νέου παιχνιδιού (14/07/${loansState.year}) είναι μέσα στο διάστημα. Χρονιές 1980–${loansState.year + 9}. Ο σημερινός σύλλογος του παίκτη γράφεται αυτόματα, για να βρει το παιχνίδι τον σωστό.`,
+        `The game signs the loan only if the start day of a new game (14/07/${loansState.year}) is inside the period. Years 1980–${loansState.year + 9}. The player's current club is written automatically so the game finds the right person.`)
+      : T(`Η μεταγραφή γίνεται μέσα στο παιχνίδι την ημερομηνία που βάζεις (μετά τις 14/07/${loansState.year}, έως το ${loansState.year + 9}).`, `The transfer happens in the game on the date you give (after 14/07/${loansState.year}, up to ${loansState.year + 9}).`)),
     h("div", { class: "row" }, h("span", { class: "grow" }), h("button", { class: "btn", onclick: () => { loansState.edit = null; render(); } }, T("Άκυρο", "Cancel")), h("button", { class: "btn primary", onclick: () => save() }, T("Αποθήκευση", "Save"))));
 }
 async function saveSetup(changes: any[], summary: string) {
@@ -534,7 +534,7 @@ function transferNowCard(): HTMLElement {
     try {
       const p = await core("edGet", null, state.dir, sid);
       const kind = p.isPlayer ? "players" : "nonplayers";
-      const fields: Record<string, string> = { club: t.club.trim() || "none", contract_start: "01/07/2001" };
+      const fields: Record<string, string> = { club: t.club.trim() || "none", contract_start: `01/07/${loansState.year}` };
       if (t.club.trim()) fields.contract_end = t.end;
       const r = await core("edSave", T("Μεταγραφή και επαλήθευση…", "Transferring and verifying…"), state.dir, { edits: [{ staff_id: sid, kind, fields }], history: [] });
       if (!r.ok) { const place = r.errors.find((x: string) => /no free place: \{/.test(x)); if (place) placeError(place); else toast(r.errors.join(" · ")); return; }
@@ -2400,11 +2400,13 @@ function histNote(n: string): string {
 function viewImportHistory(m: HTMLElement) {
   const s = state.hist, key = () => JSON.stringify([state.dir, s.file, s.mode, s.skip, s.correct]), clear = () => { s.rep = null; s.plan = null; s.err = ""; s.done = ""; };
   const setFile = async (f: string) => { clear(); s.file = f; s.kind = ""; try { s.kind = await core("historyFileKind", T("Έλεγχος αρχείου…", "Checking the file…"), f); } catch (e: any) { s.err = e.message; } render(); };
+  const OWN = "*winners2001", own = s.file === OWN;
   if (state.importFile && state.importFile !== s.file) { void setFile(state.importFile); return; }   // a file that was dropped on the window
   const win = s.kind === "winners", names: Record<string, string> = { comp_history: T("Ιστορικό διοργανώσεων", "Competition History"), award_history: T("Ιστορικό βραβείων", "Award History"), career_history: T("Ιστορικό καριέρας", "Career History"), winners: T("Λίστα πραγματικών νικητών", "List Of Real Winners") };
-  m.append(h("div", { class: "card" }, h("h3", {}, T("2. Αρχείο", "2. File")), h("div", { class: "row wrap" }, h("div", { class: "path" + (s.file ? "" : " empty") }, s.file || T("Δεν έχει επιλεγεί αρχείο", "No file selected")), s.kind ? h("span", { class: "small" }, names[s.kind]) : "",
-    h("button", { class: "btn", onclick: async () => { const f = await cm.pickOpen(T("Αρχείο εισαγωγής", "Import file"), [{ name: "Excel / CSV", extensions: ["xlsx", "csv"] }]); if (f) { state.importFile = f; await setFile(f); } } }, T("Επιλογή αρχείου…", "Choose file…"))),
-    h("p", { class: "d" }, T("Ένα αρχείο από την «Εξαγωγή» (ιστορικό διοργανώσεων, βραβείων ή καριέρας) ή μια λίστα πραγματικών νικητών με στήλες Competition ή Award, Season, 1st, 2nd, 3rd.", "A file from Export (competition, award or career history), or a list of real winners with the columns Competition or Award, Season, 1st, 2nd, 3rd."))));
+  m.append(h("div", { class: "card" }, h("h3", {}, T("2. Αρχείο", "2. File")), h("div", { class: "row wrap" }, h("div", { class: "path" + (s.file ? "" : " empty") }, own ? T("Νικητές ως το 2001, από το πρόγραμμα", "Winners Up To 2001, From The Program") : s.file || T("Δεν έχει επιλεγεί αρχείο", "No file selected")), s.kind ? h("span", { class: "small" }, names[s.kind]) : "",
+    h("button", { class: "btn" + (own ? " primary" : ""), onclick: () => { clear(); state.importFile = ""; s.file = OWN; s.kind = "winners"; s.correct = true; render(); } }, T("Έτοιμοι νικητές ως το 2001", "Ready Winners Up To 2001")),
+    h("button", { class: "btn", onclick: async () => { const f = await cm.pickOpen(T("Αρχείο εισαγωγής", "Import file"), [{ name: "Excel / CSV", extensions: ["xlsx", "csv"] }]); if (f) { s.correct = false; state.importFile = f; await setFile(f); } } }, T("Επιλογή αρχείου…", "Choose file…"))),
+    h("p", { class: "d" }, T("Το πρόγραμμα έχει εκατοντάδες νικητές και πρώτους σκόρερ ως το 2001 που λείπουν από την αρχική βάση: πάτησε «Έτοιμοι νικητές ως το 2001». Ή ένα αρχείο από την «Εξαγωγή» (ιστορικό διοργανώσεων, βραβείων ή καριέρας) ή μια λίστα πραγματικών νικητών με στήλες Competition ή Award, Season, 1st, 2nd, 3rd.", "The program has hundreds of winners and top scorers up to 2001 that the original database lacks: press Ready Winners Up To 2001. Or a file from Export (competition, award or career history), or a list of real winners with the columns Competition or Award, Season, 1st, 2nd, 3rd."))));
   const opt = (k: "skip" | "correct", t: string, d: string) => h("label", { class: "opt" }, h("input", { type: "checkbox", checked: s[k], onchange: (e: any) => { s[k] = e.target.checked; clear(); render(); } }), h("div", {}, h("div", {}, t), h("div", { class: "d" }, d)));
   if (s.kind) m.append(h("div", { class: "card" }, h("h3", {}, T("3. Τι να γίνει με τις γραμμές", "3. What should happen to the rows")), win
     ? h("div", { class: "opts" }, h("p", { class: "d" }, T("Συμπληρώνει χρονιές και θέσεις που λείπουν. Βρίσκει μόνο του πώς μετράει τις χρονιές κάθε διοργάνωση. Ο τελευταίος νικητής κάθε διοργάνωσης μένει, γιατί από αυτόν παίρνει ομάδες το παιχνίδι για τα κύπελλα.", "Fills in seasons and places that are missing. It finds out by itself how each competition counts its years. The newest winner of every competition stays, because the game takes teams for its cups from it.")),
@@ -2419,7 +2421,7 @@ function viewImportHistory(m: HTMLElement) {
         else { const r = await core("importHistory", what, state.dir, s.file, a); s.plan = r.plan; s.done = r.backup; }
       } else { s.rep = await core("importHistoryRows", what, state.dir, s.file, { mode: s.mode, skipProblems: s.skip }, apply); if (s.rep.applied) s.done = s.rep.backup; }
       s.key = key();
-      if (s.done) { logged("import", `Import ${s.kind}: ${s.file.split(/[\\/]/).pop()}`, s.done); await refreshInfoQuiet(); resetAfterPeopleChange(); }
+      if (s.done) { logged("import", `Import ${s.kind}: ${own ? "Ready Winners Up To 2001" : s.file.split(/[\\/]/).pop()}`, s.done); await refreshInfoQuiet(); resetAfterPeopleChange(); }
     } catch (e: any) { s.rep = null; s.plan = null; s.err = e.message; }
     render();
   };
@@ -2440,7 +2442,7 @@ function viewImportHistory(m: HTMLElement) {
     if (r.added + r.changed + r.removed > r.lines.length) box.append(h("p", { class: "small" }, T(`Φαίνονται οι πρώτες ${r.lines.length} αλλαγές.`, `The first ${r.lines.length} changes are shown.`)));
   } else {
     box.append(h("div", { class: "grid stats" }, stat(p.added, T("νέες χρονιές", "seasons added")), stat(p.filled, T("συμπληρώθηκαν", "filled in")), stat(p.corrected, T("διορθώθηκαν", "corrected")), stat(p.missing.length, T("σύλλογοι που λείπουν", "clubs not here")), stat(p.skipped.length, T("διοργανώσεις που δεν ταιριάζουν", "competitions that do not match"))));
-    if (!p.lines.length) box.append(h("div", { class: "msg ok" }, T("Η βάση έχει ήδη ό,τι λέει το αρχείο.", "The database already has everything that the file says.")));
+    if (!p.lines.length) box.append(h("div", { class: "msg ok" }, T("Η βάση τα έχει ήδη όλα.", "The database already has all of them.")));
     const list = (t: string, l: string[]) => l.length ? box.append(fold("h" + t, `${t} (${num(l.length)})`, h("p", { class: "d" }, l.join(", ")))) : 0;
     if (p.lines.length) box.append(table([T("Διοργάνωση ή βραβείο", "Competition Or Award"), T("Νέες", "Added"), T("Συμπληρώθηκαν", "Filled In"), T("Διορθώθηκαν", "Corrected"), T("Τελευταίος νικητής", "Last Holder")], p.lines.map((l: any) => [l.name, l.added, l.filled, l.corrected, l.changed ? `${l.before} → ${l.after}` : l.after])));
     list(T("Σύλλογοι που δεν υπάρχουν στη βάση", "Clubs That Are Not In The Database"), p.missing.map((x: any) => `${x.name} (${x.competition}, ${x.rows})`)); list(T("Διοργανώσεις που δεν ταιριάζουν με το αρχείο", "Competitions That Do Not Match The File"), p.skipped); list(T("Ονόματα που η βάση δεν έχει", "Names That The Database Does Not Have"), p.unknown);
@@ -2597,6 +2599,7 @@ function viewAdapt(m: HTMLElement) {
     r.repaired && r.left.length > 0 && h("div", { class: "msg bad" }, T("⚠ Μένουν προβλήματα που σταματούν το παιχνίδι: ", "⚠ These problems still stop the game: ") + r.left.map(checkName).join("; ") + ". " + (r.needsGame ? T("Διάλεξε τον φάκελο Data του CM0102 στο βήμα 2 και ξανακάνε τα αρχεία.", "Choose the Data folder of CM0102 in step 2 and make the files again.") : T("Άνοιξε τη βάση που βγήκε και δες τον «Έλεγχο βάσης»: δείχνει κάθε λύση.", "Open the new database and look at Check Database: it shows every way out."))),
     !r.repaired && h("div", { class: "msg warn" }, T("⚠ Η βάση δεν ελέγχθηκε για προβλήματα που σταματούν το παιχνίδι.", "⚠ The database was not checked for problems that stop the game.")),
     r.year && r.year !== 2001 && h("div", { class: "msg warn" }, T(`⚠ Η βάση ξεκινά το ${r.year}, το αρχικό exe το 2001. Βάλε στο exe αυτό το έτος με το CM Start Year.`, `⚠ This database starts in ${r.year}, the original exe in 2001. Set that year in the exe with CM Start Year.`)),
+    r.season > 0 && h("div", { class: "msg ok" }, T(`Προτείνεται: ξεκίνα το παιχνίδι το ${r.season}. Η βάση είναι ενημέρωση της σεζόν ${r.season}/${String((r.season + 1) % 100).padStart(2, "0")} με τις ημερομηνίες του 2001. Το CM Start Year βάζει τη χρονιά και μετακινεί τις ημερομηνίες. Παίζει και το 2001.`, `Recommended: start the game in ${r.season}. This database is an update for the season ${r.season}/${String((r.season + 1) % 100).padStart(2, "0")} with the dates of 2001. CM Start Year sets the year and moves the dates. It plays in 2001 too.`)),
     h("p", { class: "d" }, T("Τα αρχεία της βάσης είναι στον φάκελο «Data» μέσα στον φάκελο αποτελέσματος και το νέο exe, αν το ζήτησες, δίπλα στο Data. Σε αντίγραφο του παιχνιδιού βάλε αυτόν τον φάκελο στη θέση του δικού του Data (μην ανακατεύεις αρχεία δύο βάσεων) ή χρησιμοποίησε τον φάκελο Data ως βάση. Η αναφορά είναι στο «adapt report.txt».", "The database files are in a \"Data\" folder inside the result folder, and the new exe, if you asked for one, sits beside Data. In a copy of the game put this folder in the place of its Data folder (do not mix the files of two databases), or use the Data folder as the database. The report is in \"adapt report.txt\".")),
     h("div", { class: "row wrap" }, h("button", { class: "btn", onclick: () => cm.open(r.outDir) }, T("Εμφάνιση φακέλου", "Show The Folder")), h("button", { class: "btn", onclick: () => openDb(r.dataDir) }, T("Άνοιγμα ως βάση", "Open As Database"))),
     h("pre", { class: "log scroll" }, r.report.join("\n"))));
