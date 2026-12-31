@@ -6,6 +6,7 @@ Older versions are listed down to CM Database Editor 1.0.1.
 - **Adapt To CM0102 says the real season of an update.** The updates of Nick, Saturn and Tapani hold the players of 2008 to 2026 with births moved back to 2001. The page and the report name the start year that fits them, for example 2018 for Saturn v7. CM Start Year puts it into the exe.
 - **Loans and future transfers after 2001 stay.** For a game that starts later than 2001, Check Database and the page Loans count from the start year of the game: its exe, CM Start Year or CM Database Builder say which one it is. Before, thousands of good lines of `player_setup.cfg` were shown as wrong, and the repair removed them.
 - **Import History: Ready Winners Up To 2001.** One button brings hundreds of winners and top scorers that the original database lacks. No file is needed, you see the list first, and one Undo takes them back.
+- **Check Database finds people that the game shows with a ? in their name** ("Davlakos, ?") and repairs them, so only the known name is shown. Start a new game after it: a saved game keeps its names.
 - **October 2026 with France, started in 2026:** Adapt gives the French League Cup its clubs at every start year. The game stopped at `fra_lge_cup..cpp 73`.
 - Built on cm0102-core 3.7.
 
