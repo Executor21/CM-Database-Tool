@@ -1,4 +1,4 @@
-# CM Database Tool 7.7
+# CM Database Tool 7.8
 
 A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScript).
 
@@ -8,7 +8,8 @@ A tool for the Championship Manager 01/02 database (Windows, Electron + TypeScri
 - **Excel**: export and import (XLSX / CSV) of players, staff, clubs, nations, competitions, referees, cities, stadiums and histories (competitions, awards, careers), with preview, automatic repairs and templates. Export also reads the databases of CM3 98/99, CM 99/00 and CM 00/01.
 - **Maintenance**: check database (with a "ready to play" verdict from the game's own rules, a check of every link between the files, and a report as XLSX / CSV), **ways out for every problem with one marked Recommended, one button for all of them and one Undo**, duplicates and similar names, compare two databases, repair, index check, quality report, backups and change log, blank database.
 - **A whole older game**: the original database of CM3 98/99, CM 99/00 or CM 00/01 becomes a full Data folder for CM 01/02 in one go (Maintenance > Adapt To CM0102).
-- **Adapt To CM0102**: a database that was made for another exe (Saturn, the retro patches) or an older game gets the names that cm0102.exe looks for, and every problem that stops the game is repaired. Your database is not changed.
+- **Adapt To CM0102**: a database that was made for another exe (Saturn, the retro patches) or an older game gets the names that cm0102.exe looks for, and every problem that stops the game is repaired. For an update of a later season the page names the start year that fits it. Your database is not changed.
+- **Winners up to 2001**: hundreds of winners and top scorers that the original database lacks come with the program (Import History).
 - Every write: checks first, a backup of the files it changes, atomic replace, verification from disk, and an entry in the change log; "Undo last change" goes back step by step.
 
 Licence: our code is MIT (LICENSE). Parts of others keep their own licence: see NOTICE.md.

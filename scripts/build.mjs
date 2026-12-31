@@ -19,6 +19,7 @@ if (what === "all" || what === "app") {
     target: W7 ? "node16" : "node20", external: ["electron"], logLevel: "warning" });
   await build({ entryPoints: ["src/renderer/editor-ui.ts"], outfile: "dist/renderer/renderer.js", bundle: true, platform: "browser",
     format: "iife", target: W7 ? "chrome108" : "chrome120", logLevel: "warning" });
+  fs.cpSync("data", "dist/data", { recursive: true });
   fs.copyFileSync("src/renderer/index.html", "dist/renderer/index.html");
   fs.copyFileSync("src/renderer/style.css", "dist/renderer/style.css");
   fs.copyFileSync("src/renderer/icon.png", "dist/renderer/icon.png");
